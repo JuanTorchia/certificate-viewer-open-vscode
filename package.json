@@ -81,6 +81,18 @@
         "command": "certview.radar.rescan",
         "title": "CertView: Rescan Certificate Radar",
         "icon": "$(refresh)"
+      },
+      {
+        "command": "certview.convertToPem",
+        "title": "CertView: Convert to PEM"
+      },
+      {
+        "command": "certview.generateSelfSigned",
+        "title": "CertView: Generate Self-Signed Certificate..."
+      },
+      {
+        "command": "certview.compareCertificates",
+        "title": "CertView: Compare Certificates..."
       }
     ],
     "customEditors": [
@@ -177,6 +189,22 @@
           "command": "certview.radar.rescan",
           "when": "view == certview.radar",
           "group": "navigation"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "certview.convertToPem",
+          "when": "!explorerResourceIsFolder && resourceExtname =~ /\\.(cer|crt|der|p7b|p7c|p7|p12|pfx|jks|jceks|keystore)$/",
+          "group": "certview@1"
+        },
+        {
+          "command": "certview.compareCertificates",
+          "when": "!explorerResourceIsFolder && resourceExtname =~ /\\.(pem|cer|crt|der|p7b|p7c|p7|p12|pfx|jks|jceks|keystore)$/",
+          "group": "certview@2"
+        },
+        {
+          "command": "certview.generateSelfSigned",
+          "group": "certview@3"
         }
       ],
       "editor/context": [

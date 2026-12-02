@@ -1,9 +1,10 @@
 import * as path from "path";
 import * as vscode from "vscode";
 import { ParsedDocument } from "../models/parsedDocument";
-import { isKeystoreFile, isKeystorePasswordError, openKeystore } from "../parsers/keystoreDocument";
+import { isKeystoreFile } from "../parsers/keystoreDocument";
 import { LintWorkerClient } from "../parsers/lintWorkerClient";
-import { keystoreVaultKey, unlockKeystore } from "../utils/keystoreUnlock";
+import { keystoreVaultKey } from "../utils/keystoreUnlock";
+import { openKeystoreFile } from "./keystoreOpener";
 import { buildWebviewHtml } from "../views/certWebview";
 import { MAX_INPUT_BYTES } from "../parsers/limits";
 import { CertDiagnosticsProvider } from "./certDiagnostics";
@@ -152,7 +153,7 @@ export class CertEditorProvider implements vscode.CustomReadonlyEditorProvider {
       };
     }
     if (isKeystoreFile(uri.fsPath)) {
-      return this.parseKeystoreFile(uri, await vscode.workspace.fs.readFile(uri));
+      return openKeystoreFile(this.context, this.lintWorker, uri, await vscode.workspace.fs.readFile(uri));
     }
 
     if (this.parsedDocumentCache) {
@@ -161,54 +162,6 @@ export class CertEditorProvider implements vscode.CustomReadonlyEditorProvider {
 
     return this.lintWorker.parse(await vscode.workspace.fs.readFile(uri), uri.fsPath);
   }
-
-  private async parseKeystoreFile(uri: vscode.Uri, raw: Uint8Array): Promise<ParsedDocument> {
-    const name = path.basename(uri.fsPath);
-    const vaultKey = keystoreVaultKey(uri.toString());
-    try {
-      const unlocked = await unlockKeystore({
-        open: password => openKeystore(raw, password),
-        isPasswordError: isKeystorePasswordError,
-        vault: this.context.secrets,
-        vaultKey,
-        prompt: () => vscode.window.showInputBox({
-          prompt: `Password for ${name}`,
-          placeHolder: "Enter keystore password",
-          password: true,
-          ignoreFocusOut: true,
-        }),
-      });
-      if (!unlocked) {
-        return { type: "error", message: "Keystore password required", detail: "No password was provided." };
-      }
-      if (unlocked.source === "prompt" && unlocked.password !== "") this.offerToRememberPassword(name, vaultKey, unlocked.password);
-      // Only public certificates go to the lint worker; the password and key entries stay here.
-      const parsed = await this.lintWorker.parseCertificates(unlocked.value.pems, uri.fsPath);
-      if (parsed.type !== "certificates") return parsed;
-      return { ...parsed, keystore: { ...unlocked.value.keystore, passwordRemembered: unlocked.source === "stored" } };
-    } catch (e) {
-      if (isKeystorePasswordError(e)) {
-        return { type: "error", message: "Invalid keystore password", detail: "The password is incorrect or the file is corrupt." };
-      }
-      return this.keystoreErrorDoc(uri.fsPath, e);
-    }
-  }
-
-  private offerToRememberPassword(name: string, vaultKey: string, password: string): void {
-    void vscode.window
-      .showInformationMessage(`Remember the password for ${name} in VS Code's secret storage?`, "Remember", "Not now")
-      .then(choice => choice === "Remember" ? this.context.secrets.store(vaultKey, password) : undefined);
-  }
-
-  private keystoreErrorDoc(fsPath: string, e: unknown): ParsedDocument {
-    const message = e instanceof Error ? e.message : String(e);
-    return {
-      type: "error",
-      message: `Failed to parse ${path.basename(fsPath)}`,
-      detail: message,
-    };
-  }
-
 }
 
 function asn1View(doc: ParsedDocument | undefined, kind: unknown, index: unknown): Record<string, unknown> {
