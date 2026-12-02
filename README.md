@@ -240,6 +240,14 @@ CertView is open to focused contributions in parsing, diagnostics, webview UX, t
 
 ## Release Notes
 
+### 0.7.0
+
+- Java keystores: JKS and JCEKS files open with their certificates and an entry list; private and secret keys are never decrypted or shown. Keystore passwords can optionally be remembered in VS Code's secret storage.
+- Viewer: file validity banner, *Show ASN.1 structure* on certificates, CSRs and CRLs, and an *Open in CertView* code lens for certificates saved as `.txt`, `.key` or without an extension.
+- Certificate Radar: a workspace view of expired and expiring certificates, weak keys, self-signed leaf certificates, out-of-order chains and unreadable keystores, scanned on startup.
+- Tools: *Convert to PEM*, *Generate Self-Signed Certificate* (SANs, PKCS#12 plus PEM, key only inside the password-protected PKCS#12) and *Compare Certificates*.
+- Certificate parsing and linting run in a worker thread so large files do not block the editor; PKCS#12 files with EC certificates now show them.
+
 ### 0.6.0
 
 - New PEM bundle review: flags a private key that does not match its certificate, out-of-order chains (with a "Reorder certificate chain" quick fix) and missing intermediates, in the Problems panel and the viewer. Toggle with `certview.bundleReview.enabled`.
