@@ -202,6 +202,11 @@ CertView is open to focused contributions in parsing, diagnostics, webview UX, t
 
 ## Release Notes
 
+### 0.6.0
+
+- New PEM bundle review: flags a private key that does not match its certificate, out-of-order chains (with a "Reorder certificate chain" quick fix) and missing intermediates, in the Problems panel and the viewer. Toggle with `certview.bundleReview.enabled`.
+- Updated the bundled node-forge runtime to 1.4.4.
+
 ### 0.5.4
 
 - Updated the bundled node-forge runtime to 1.4.2 with PEM decoding and PKCS#12 security fixes.
