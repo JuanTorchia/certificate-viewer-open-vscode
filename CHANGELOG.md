@@ -4,6 +4,9 @@ All notable changes to CertView are documented here.
 
 ## Unreleased
 
+### Changed
+- Moved certificate parsing and linting to a worker thread that starts on first use, so large or complex files do not block the VS Code extension host. A request that runs longer than 30 seconds, or a worker crash, is reported as a parse error and the next request starts a fresh worker. PKCS#12 passwords and private-key material stay on the host; only extracted public certificates are sent to the worker (#110).
+
 ## 0.6.0 - 2026-12-02
 
 ### Added
