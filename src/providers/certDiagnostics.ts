@@ -4,6 +4,8 @@ import { CertificateFinding, CertificateFindingSeverity } from "../models/certif
 import { ParsedDocument } from "../models/parsedDocument";
 import { LintWorkerClient } from "../parsers/lintWorkerClient";
 import { ParsedDocumentCache } from "../parsers/parsedDocumentCache";
+import { BundleReview } from "../parsers/bundleReview";
+import { diagnosticFromBundleFinding, reviewBundle } from "./bundleReview";
 
 const SUPPORTED_EXTENSIONS = new Set([
   ".pem", ".cer", ".crt", ".der", ".crl", ".p7b", ".p7c", ".p7", ".csr", ".p12", ".pfx", ".key", ".pub", ".jwk",
@@ -28,6 +30,10 @@ export class CertDiagnosticsProvider implements vscode.Disposable {
       vscode.workspace.onDidCloseTextDocument(doc => {
         this.clearTimer(doc.uri);
         this.collection.delete(doc.uri);
+      }),
+      vscode.workspace.onDidChangeConfiguration(event => {
+        if (!event.affectsConfiguration("certview.bundleReview")) return;
+        for (const doc of vscode.workspace.textDocuments) void this.updateTextDocument(doc);
       })
     );
 
@@ -54,9 +60,9 @@ export class CertDiagnosticsProvider implements vscode.Disposable {
     for (const disposable of this.disposables) disposable.dispose();
   }
 
-  setParsedDiagnostics(uri: vscode.Uri, parsed: ParsedDocument): void {
+  setParsedDiagnostics(uri: vscode.Uri, parsed: ParsedDocument, review?: BundleReview): void {
     if (!isSupportedUri(uri)) return;
-    this.setDiagnostics(uri, parsed);
+    this.setDiagnostics(uri, parsed, review);
   }
 
   private scheduleTextDocumentUpdate(doc: vscode.TextDocument): void {
@@ -90,7 +96,9 @@ export class CertDiagnosticsProvider implements vscode.Disposable {
       const raw = Buffer.from(text, "utf8");
       const parsed = await this.lintWorker.parse(raw, doc.uri.fsPath);
       if (doc.isClosed || doc.version !== requestedVersion) return;
-      this.setDiagnostics(doc.uri, parsed);
+      const review = await reviewBundle(doc.uri, text);
+      if (doc.isClosed || doc.version !== requestedVersion) return;
+      this.setDiagnostics(doc.uri, parsed, review);
     } catch (error) {
       if (doc.isClosed || doc.version !== requestedVersion) return;
       this.collection.set(doc.uri, [diagnosticFromError(error)]);
@@ -104,21 +112,21 @@ export class CertDiagnosticsProvider implements vscode.Disposable {
     this.timers.delete(key);
   }
 
-  private setDiagnostics(uri: vscode.Uri, parsed: ParsedDocument): void {
-    if (parsed.type === "certificates" || parsed.type === "bundle") {
-      const certs = parsed.type === "certificates" ? parsed.items : parsed.certificates;
-      this.collection.set(uri, certs.flatMap((cert, certIndex) =>
-        cert.findings.map(finding => diagnosticFromFinding(finding, certIndex, cert.subject.commonName ?? cert.serialNumber))
-      ));
-      return;
-    }
-
+  private setDiagnostics(uri: vscode.Uri, parsed: ParsedDocument, review?: BundleReview): void {
     if (parsed.type === "error") {
       this.collection.set(uri, [new vscode.Diagnostic(new vscode.Range(0, 0, 0, 1), parsed.detail ?? parsed.message, vscode.DiagnosticSeverity.Error)]);
       return;
     }
 
-    this.collection.delete(uri);
+    const certs = parsed.type === "certificates" ? parsed.items : parsed.type === "bundle" ? parsed.certificates : [];
+    const diagnostics = [
+      ...certs.flatMap((cert, certIndex) =>
+        cert.findings.map(finding => diagnosticFromFinding(finding, certIndex, cert.subject.commonName ?? cert.serialNumber))
+      ),
+      ...(review?.findings ?? []).map(diagnosticFromBundleFinding),
+    ];
+    if (diagnostics.length > 0) this.collection.set(uri, diagnostics);
+    else this.collection.delete(uri);
   }
 }
 

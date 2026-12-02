@@ -8,6 +8,8 @@ import { MAX_INPUT_BYTES } from "../parsers/limits";
 import { CertDiagnosticsProvider } from "./certDiagnostics";
 import { ParsedDocumentCache } from "../parsers/parsedDocumentCache";
 import { SuccessfulViewListener } from "./ratingPromptController";
+import { reviewPemBundle } from "../parsers/bundleReview";
+import { reviewBundleFile } from "./bundleReview";
 
 export class CertEditorProvider implements vscode.CustomReadonlyEditorProvider {
   public static readonly viewType = "certview.certEditor";
@@ -73,23 +75,30 @@ export class CertEditorProvider implements vscode.CustomReadonlyEditorProvider {
     const config = vscode.workspace.getConfiguration("certview");
     const warningDays: number = config.get("warningDaysBeforeExpiry", 30);
 
-    let parsed: ParsedDocument;
-    try {
-      parsed = await this.parseFile(document.uri);
-    } catch (error) {
-      parsed = {
-        type: "error",
-        message: `Failed to parse ${path.basename(document.uri.fsPath)}`,
-        detail: error instanceof Error ? error.message : String(error),
-      };
-    }
-    this.diagnosticsProvider?.setParsedDiagnostics(document.uri, parsed);
-    webviewPanel.webview.html = buildWebviewHtml(
-      webviewPanel.webview,
-      this.context.extensionUri,
-      parsed,
-      warningDays
-    );
+    const render = async (): Promise<ParsedDocument> => {
+      let parsed: ParsedDocument;
+      try {
+        parsed = await this.parseFile(document.uri);
+      } catch (error) {
+        parsed = {
+          type: "error",
+          message: `Failed to parse ${path.basename(document.uri.fsPath)}`,
+          detail: error instanceof Error ? error.message : String(error),
+        };
+      }
+      const review = parsed.type === "error" ? undefined : await reviewBundleFile(document.uri);
+      this.diagnosticsProvider?.setParsedDiagnostics(document.uri, parsed, review);
+      webviewPanel.webview.html = buildWebviewHtml(
+        webviewPanel.webview,
+        this.context.extensionUri,
+        parsed,
+        warningDays,
+        review
+      );
+      return parsed;
+    };
+
+    const parsed = await render();
     if (parsed.type !== "error") {
       this.onSuccessfulView?.();
     }
@@ -105,8 +114,22 @@ export class CertEditorProvider implements vscode.CustomReadonlyEditorProvider {
         case "openRaw":
           await vscode.commands.executeCommand("vscode.openWith", document.uri, "default");
           break;
+        case "reorderChain":
+          if (await this.reorderChain(document.uri)) await render();
+          break;
       }
     });
+  }
+
+  private async reorderChain(uri: vscode.Uri): Promise<boolean> {
+    const textDocument = await vscode.workspace.openTextDocument(uri);
+    const text = textDocument.getText();
+    const reorderedText = reviewPemBundle(text).reorderedText;
+    if (!reorderedText) return false;
+    const edit = new vscode.WorkspaceEdit();
+    edit.replace(uri, new vscode.Range(textDocument.positionAt(0), textDocument.positionAt(text.length)), reorderedText);
+    if (!await vscode.workspace.applyEdit(edit)) return false;
+    return textDocument.save();
   }
 
   private async parseFile(uri: vscode.Uri): Promise<ParsedDocument> {

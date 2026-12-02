@@ -2,7 +2,7 @@
   "name": "certview",
   "displayName": "CertView: X.509 Certificate Inspector",
   "description": "Inspect X.509 certificates, PEM, DER, CSR, CRL, PKCS#7, PKCS#12/PFX, JWK, and key files locally in VS Code: expiry, SANs, fingerprints, chains, and lint checks. Offline, with no telemetry.",
-  "version": "0.5.3",
+  "version": "0.6.0",
   "publisher": "gmm",
   "license": "MIT",
   "packageManager": "pnpm@9.15.9",
@@ -207,6 +207,12 @@
           "default": true,
           "description": "Automatically refresh the Certificates explorer when supported certificate-related files change. Disable this in very large workspaces and use the manual refresh command instead."
         },
+        "certview.bundleReview.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Review PEM bundles and certificate/key pairs: private key match, chain order, and missing intermediate.",
+          "markdownDescription": "Review PEM files with several blocks and same-named certificate/key pairs (`server.crt` + `server.key`): private key ↔ certificate match (SPKI), chain order (leaf → intermediates → root) with a **Reorder chain** quick fix, and missing intermediate. Offline; encrypted keys are reported as not verifiable."
+        },
         "certview.ratingPrompt.enabled": {
           "type": "boolean",
           "default": true,
@@ -240,33 +246,36 @@
     "@types/node": "18.x",
     "@types/node-forge": "^1.3.14",
     "@types/vscode": "^1.85.0",
-    "@typescript-eslint/eslint-plugin": "^8.71.1",
-    "@typescript-eslint/parser": "^8.71.1",
+    "@typescript-eslint/eslint-plugin": "^8.72.1",
+    "@typescript-eslint/parser": "^8.72.1",
     "@vscode/test-electron": "^3.1.0",
-    "@vscode/vsce": "^4.0.0",
+    "@vscode/vsce": "^4.1.0",
     "esbuild": "^0.28.2",
-    "eslint": "^10.12.0",
+    "eslint": "^10.14.0",
     "mocha": "^12.0.3",
     "typescript": "^6.0.3"
   },
   "dependencies": {
     "@noble/curves": "1.9.7",
-    "node-forge": "^1.4.0"
+    "node-forge": "^1.4.4"
   },
   "pnpm": {
     "overrides": {
-      "brace-expansion": "5.0.12",
-      "diff": "9.0.0",
-      "fast-uri": "4.2.1",
-      "form-data": "4.0.6",
-      "js-yaml": "4.3.2",
-      "linkify-it": "5.0.2",
-      "markdown-it": "14.3.3",
-      "qs": "6.16.0",
-      "serialize-javascript": "7.0.7",
-      "tmp": "0.2.7",
-      "undici": "8.11.2",
-      "uuid": "14.0.1"
+      "brace-expansion": "^5.0.12",
+      "diff": "^9.0.0",
+      "form-data": "^4.0.6",
+      "js-yaml": "^4.3.2",
+      "linkify-it": "^5.0.2",
+      "markdown-it": "^14.3.3",
+      "qs": "^6.17.1",
+      "serialize-javascript": "^7.1.3",
+      "tmp": "^0.2.7",
+      "undici": "^8.11.2",
+      "uuid": "^14.0.1",
+      "glob": "^14.0.6"
+    },
+    "patchedDependencies": {
+      "minimatch@10.2.6": "patches/minimatch@10.2.6.patch"
     }
   }
 }

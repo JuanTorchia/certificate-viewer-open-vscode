@@ -4,9 +4,30 @@ All notable changes to CertView are documented here.
 
 ## Unreleased
 
-### Changed
+## 0.6.0 - 2026-12-02
 
-- Moved certificate parsing and linting to a persistent worker thread so large or complex files do not block the VS Code extension host. PKCS#12 passwords and private-key material remain on the host; only extracted public certificates are sent to the worker.
+### Added
+- PEM bundle review for multi-block PEM files and same-named certificate/key pairs: private key ↔ certificate SPKI mismatch (error, "key values mismatch"), encrypted keys reported as not verifiable (info), out-of-order chains (warning) with a "Reorder certificate chain" quick fix and viewer button that preserve PEM blocks, and a missing-intermediate notice (info). Findings appear in the Problems panel and as a banner in the viewer. Controlled by the new `certview.bundleReview.enabled` setting.
+
+### Changed
+- Replaced development-tool override pins with documented safe-minimum ranges and removed the unused fast-uri cross-major override; resolved dependency versions and the exact minimatch security backport are unchanged (#68).
+- Updated development tooling: typescript-eslint 8.72.1, @vscode/vsce 4.1.0, ESLint 10.14.0 (#117) and the CodeQL action 4.39.5 (#128).
+
+### Security
+- Updated the bundled node-forge runtime to 1.4.4 (#124).
+- Raised the development-only glob safe minimum to 14.0.6 (resolving glob 14.0.7 and minimatch 11.0.10), fixing GHSA-qxr8-q827-836c and GHSA-cf2h-pxjq-68xw in package/test file discovery tooling; refreshed ESLint's cross-spawn to 7.1.2 (GHSA-ghv9-86vm-4v8m). The extension runtime is unchanged.
+- Updated development-only qs, serialize-javascript and glob to patched releases; backported minimatch preprocessing limits while retaining APIs used by existing tooling. Dependency audits still report the minimatch version because they do not recognize the source backport (#121).
+
+## 0.5.4 - 2026-11-02
+
+### Security
+
+- Updated the bundled node-forge runtime to 1.4.2, including the upstream PEM decoding and PKCS#12 iteration fixes. Added bounded subprocess regressions, a runtime dependency audit gate and Node 18 parser compatibility checks (#114).
+- Updated the publishing toolchain's Azure Identity dependency to 4.14.1 and MSAL Node to 7.1.2, resolving GHSA-xcx6-jx8p-x3h5 in development dependencies without changing the extension runtime or VS Code compatibility baseline (#113).
+
+### Fixed
+
+- Reject PEM blocks whose END label differs from their BEGIN label, and preserve invalid PKCS#12 MAC iteration errors instead of reporting them as wrong passwords (#114).
 
 ## 0.5.3 - 2026-10-23
 

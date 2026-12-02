@@ -4,18 +4,20 @@ import { ParsedDocument } from "../models/parsedDocument";
 import { CertificateInfo, getCertificateStatus } from "../models/certificate";
 import { CsrInfo } from "../parsers/csrParser";
 import { formatDate, formatRelativeExpiry, getCertDisplayName } from "../utils/formatters";
+import { BundleReview } from "../parsers/bundleReview";
 
 export function buildWebviewHtml(
   webview: vscode.Webview,
   extensionUri: vscode.Uri,
   doc: ParsedDocument,
-  warningDays: number
+  warningDays: number,
+  review?: BundleReview
 ): string {
   const scriptUri = webview.asWebviewUri(
     vscode.Uri.joinPath(extensionUri, "media", "webview.js")
   );
   const nonce = getNonce();
-  const payload = buildPayload(doc, warningDays);
+  const payload = { ...buildPayload(doc, warningDays), bundleReview: serializeBundleReview(review) };
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -40,6 +42,8 @@ export function buildWebviewHtml(
     .banner.warn{background:rgba(255,180,0,.15);color:#e5a500}
     .banner.err {background:rgba(220,50,50,.15);color:#f14c4c}
     .banner.info{background:rgba(100,150,255,.15);color:#82b1ff}
+    .bundle-review ul{margin:6px 0 0 18px;font-weight:400}
+    .bundle-review .copy-btn{margin:8px 0 0}
     .chain-summary{border:1px solid var(--vscode-panel-border,#3c3c3c);border-radius:6px;margin-bottom:12px;overflow:hidden}
     .chain-head{display:flex;justify-content:space-between;gap:12px;align-items:start;padding:10px 12px;
                 background:var(--vscode-sideBarSectionHeader-background,#2d2d30);border-bottom:1px solid var(--vscode-panel-border,#3c3c3c)}
@@ -95,6 +99,7 @@ export function buildWebviewHtml(
 </head>
 <body>
   <div id="__cv" data-payload="${escapeAttr(JSON.stringify(payload))}" style="display:none"></div>
+  <div id="bundleReview"></div>
   <div id="app"></div>
   <script nonce="${nonce}" src="${scriptUri}"></script>
 </body>
@@ -103,7 +108,15 @@ export function buildWebviewHtml(
 
 // ── Payload builders ──────────────────────────────────────────────────────────
 
-function buildPayload(doc: ParsedDocument, warningDays: number): unknown {
+function serializeBundleReview(review: BundleReview | undefined): Record<string, unknown> | undefined {
+  if (!review || review.findings.length === 0) return undefined;
+  return {
+    findings: review.findings.map(finding => ({ severity: finding.severity, code: finding.code, message: finding.message })),
+    canReorder: review.reorderedText !== undefined,
+  };
+}
+
+function buildPayload(doc: ParsedDocument, warningDays: number): Record<string, unknown> {
   switch (doc.type) {
     case "certificates":
       return { type: "certificates", certs: doc.items.map(c => serializeCert(c, warningDays)), warningDays };

@@ -19,19 +19,40 @@ export type KnownPemType =
   | "X509 CRL"
   | "PUBLIC KEY";
 
+export interface LocatedPemBlock extends PemBlock {
+  /** Offset of the first character of the BEGIN line (after leading whitespace). */
+  start: number;
+  /** Offset just past the END boundary text. */
+  end: number;
+  /** Zero-based line of the BEGIN boundary. */
+  line: number;
+}
+
 /**
  * Splits a PEM file (potentially multi-block) into individual blocks.
  */
 export function splitPemBlocks(pemContent: string): PemBlock[] {
-  const blocks: PemBlock[] = [];
-  const lines = pemContent.replace(/\r\n/g, "\n").split("\n");
+  return locatePemBlocks(pemContent).map(({ type, base64, pem }) => ({ type, base64, pem }));
+}
+
+/**
+ * Like splitPemBlocks, but also reports where each block sits in the original text
+ * so callers can point diagnostics at it or rewrite the file without touching block bytes.
+ */
+export function locatePemBlocks(pemContent: string): LocatedPemBlock[] {
+  const blocks: LocatedPemBlock[] = [];
+  const lineRe = /[^\n]*(?:\n|$)/g;
 
   let inBlock = false;
   let blockType = "";
   let blockLines: string[] = [];
   let blockCharLength = 0;
+  let blockStart = 0;
+  let blockLine = 0;
+  let lineNumber = 0;
 
-  for (const line of lines) {
+  for (let match = lineRe.exec(pemContent); match && match[0] !== ""; match = lineRe.exec(pemContent), lineNumber++) {
+    const line = match[0].replace(/\r?\n$/, "");
     const trimmed = line.trim();
     const headerMatch = trimmed.match(PEM_HEADER_RE);
     const footerMatch = trimmed.match(PEM_FOOTER_RE);
@@ -41,7 +62,12 @@ export function splitPemBlocks(pemContent: string): PemBlock[] {
       blockType = headerMatch[1];
       blockLines = [trimmed];
       blockCharLength = trimmed.length;
+      blockStart = match.index + line.indexOf(trimmed);
+      blockLine = lineNumber;
     } else if (footerMatch && inBlock) {
+      if (footerMatch[1] !== blockType) {
+        throw new Error(`PEM END boundary ${footerMatch[1]} does not match BEGIN ${blockType}.`);
+      }
       blockCharLength += 1 + trimmed.length;
       if (blockCharLength > MAX_PEM_BLOCK_CHARS) {
         throw new Error(`PEM block exceeds the maximum of ${MAX_PEM_BLOCK_CHARS} characters.`);
@@ -51,7 +77,8 @@ export function splitPemBlocks(pemContent: string): PemBlock[] {
       const firstNewline = pem.indexOf("\n");
       const lastNewline = pem.lastIndexOf("\n");
       const base64 = pem.slice(firstNewline + 1, lastNewline).replace(/\s/g, "");
-      blocks.push({ type: blockType, base64, pem });
+      const end = match.index + line.indexOf(trimmed) + trimmed.length;
+      blocks.push({ type: blockType, base64, pem, start: blockStart, end, line: blockLine });
       if (blocks.length > MAX_PEM_BLOCKS) {
         throw new Error(`PEM file exceeds the maximum of ${MAX_PEM_BLOCKS} blocks.`);
       }

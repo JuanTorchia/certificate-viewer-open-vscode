@@ -5,6 +5,7 @@ import { CertDiagnosticsProvider } from "./providers/certDiagnostics";
 import { ParsedDocumentCache, ParsedDocumentStat } from "./parsers/parsedDocumentCache";
 import { LintWorkerClient } from "./parsers/lintWorkerClient";
 import { createRatingPrompt } from "./providers/ratingPromptController";
+import { registerChainReorderCodeActions } from "./providers/bundleReview";
 
 export function activate(context: vscode.ExtensionContext): void {
   const lintWorker = new LintWorkerClient(vscode.Uri.joinPath(context.extensionUri, "out", "workers", "lintWorker.js").fsPath);
@@ -21,7 +22,7 @@ export function activate(context: vscode.ExtensionContext): void {
   context.subscriptions.push({ dispose: () => parsedDocumentCache.clear() });
 
   const diagnosticsProvider = new CertDiagnosticsProvider(lintWorker, parsedDocumentCache);
-  context.subscriptions.push(diagnosticsProvider);
+  context.subscriptions.push(diagnosticsProvider, registerChainReorderCodeActions());
 
   // Register the custom editor for certificate files
   context.subscriptions.push(CertEditorProvider.register(context, lintWorker, diagnosticsProvider, parsedDocumentCache, createRatingPrompt(context)));

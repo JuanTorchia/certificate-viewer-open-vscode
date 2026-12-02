@@ -56,6 +56,16 @@ Multi-certificate files (chains, P7B bundles) are displayed as tabbed panels —
 
 ![Certificate chain with tabs](https://raw.githubusercontent.com/JuanTorchia/certificate-viewer-open-vscode/main/images/preview-chain-bundle.png)
 
+## PEM bundle review
+
+CertView reviews PEM files that hold several blocks (`fullchain.pem`, HAProxy-style `cert + key` files) and same-named certificate/key pairs (`server.crt` next to `server.key`, or `server.key` next to `server.crt`, `server.pem` or `server.cer`). Results appear in the **Problems** panel, on the PEM block they refer to, and as a **PEM bundle review** banner in the viewer:
+
+- **Private key ↔ certificate** (error): the private key's public key (SPKI) is compared with the leaf certificate. A mismatch is what nginx, Apache and HAProxy report as `key values mismatch`. Encrypted private keys are reported as *not verifiable* (info); CertView never asks for key passwords.
+- **Chain order** (warning): every certificate must be followed by the certificate that signed it (leaf → intermediates → root). The **Reorder certificate chain** quick fix (`Ctrl+.` / `Cmd+.` in the text editor) and the **Reorder chain** button in the viewer rewrite the file, keeping each PEM block, the text attached to it (for example `openssl s_client -showcerts` headers) and private key blocks unchanged.
+- **Missing intermediate** (info): the leaf's issuer is not in the file and the leaf is not self-signed. A leaf + intermediate file without the root is not reported, because roots normally come from the client's trust store. It is informational because the intermediate may live in another file.
+
+Signatures are verified locally with the certificates in the file; nothing is fetched (no AIA download). Disable the review with `certview.bundleReview.enabled`.
+
 ## CA certificates
 
 Self-signed and CA certificates are clearly identified.
@@ -163,6 +173,7 @@ CertView is open to focused contributions in parsing, diagnostics, webview UX, t
 | `certview.workspace.maxFiles` | `200` | Maximum certificate-related files shown in the Certificates panel before a limit notice appears |
 | `certview.workspace.excludeGlobs` | `[]` | Extra VS Code glob patterns to skip during Certificates panel scans |
 | `certview.workspace.autoRefresh` | `true` | Automatically refresh the Certificates panel when supported files change |
+| `certview.bundleReview.enabled` | `true` | Review PEM bundles and same-named certificate/key pairs: private key match, chain order (with a reorder quick fix), and missing intermediate |
 | `certview.ratingPrompt.enabled` | `true` | Occasionally ask for a Marketplace rating after regular use (at most twice) |
 
 ## Requirements
@@ -184,11 +195,23 @@ CertView is open to focused contributions in parsing, diagnostics, webview UX, t
 - Newer algorithms such as ML-DSA depend on the VS Code extension host's Node.js and OpenSSL support.
 - Algorithm support is runtime-dependent. CertView displays algorithms that Node.js can parse from X.509 SubjectPublicKeyInfo, PKCS#8, SPKI, or JWK inputs. RSA, RSA-PSS, EC, Ed25519, Ed448, and runtime-supported ML-DSA keys are covered by tests or guarded runtime checks. ML-KEM support depends on the extension host's Node.js/OpenSSL key import support and is not guaranteed on older runtimes.
 - Encrypted private keys are detected but not decrypted; CertView does not prompt for private-key passwords.
+- The PEM bundle review reads at most one same-named sibling file (subject to the 5 MiB limit), compares public keys only, and never displays or copies private key material.
 - Lint findings are advisory. They do not establish certificate trust, revocation status, WebPKI compliance, RFC 5280 path validation, FIPS compliance, Common Criteria conformance, or organizational policy compliance.
 
 **Rate / report issues** — if CertView helps you, [leave a review on the Marketplace](https://marketplace.visualstudio.com/items?itemName=gmm.certview&ssr=false#review-details); bugs and gaps go to [GitHub issues](https://github.com/JuanTorchia/certificate-viewer-open-vscode/issues).
 
 ## Release Notes
+
+### 0.6.0
+
+- New PEM bundle review: flags a private key that does not match its certificate, out-of-order chains (with a "Reorder certificate chain" quick fix) and missing intermediates, in the Problems panel and the viewer. Toggle with `certview.bundleReview.enabled`.
+- Updated the bundled node-forge runtime to 1.4.4.
+
+### 0.5.4
+
+- Updated the bundled node-forge runtime to 1.4.2 with PEM decoding and PKCS#12 security fixes.
+- Reject mismatched PEM boundaries and report invalid PKCS#12 iteration metadata without prompting for a different password.
+- Retained VS Code 1.85 / Node 18 compatibility; added runtime audit and parser compatibility checks to CI.
 
 ### 0.5.3
 
