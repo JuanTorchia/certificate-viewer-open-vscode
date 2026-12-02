@@ -4,6 +4,8 @@ All notable changes to CertView are documented here.
 
 ## Unreleased
 
+## 0.7.0 - 2026-12-02
+
 ### Added
 - JKS and JCEKS keystores (`.jks`, `.jceks`, `.keystore`): certificates of every entry and an entry list by alias and type. Private and secret key entries are never decrypted, shown or exported; the store's integrity digest is checked with the password. `.keystore` files that are PKCS#12 open too. As with PKCS#12, the password stays on the extension host and only public certificates go to the lint worker.
 - Optional remembered keystore passwords for JKS, JCEKS and PKCS#12: after a successful open CertView offers to remember the password in VS Code's secret storage. Nothing is stored unless you choose *Remember*; a stale password is dropped, and the viewer has *Forget saved password*.
