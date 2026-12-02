@@ -88,6 +88,18 @@ Lint findings (expired or not-yet-valid certificates, missing SANs on TLS server
 
 ![Certificates explorer with expiring and expired status, lint findings, and the Problems panel](https://raw.githubusercontent.com/JuanTorchia/certificate-viewer-open-vscode/main/images/preview-explorer-problems.png)
 
+## Certificate Radar
+
+The **Certificate Radar** view (Explorer sidebar) scans the workspace and lists every problem in one place:
+
+- expired certificates (error) and certificates expiring within `certview.warningDaysBeforeExpiry` days (warning)
+- weak keys: RSA or DSA under 2048 bits, EC under 256 bits (warning)
+- self-signed end-entity certificates (info); self-signed root CAs are not reported
+- PEM chains in the wrong order (warning), the same check as the PEM bundle review
+- password-protected keystores that could not be read (info)
+
+The Radar runs when VS Code starts (`certview.radar.scanOnStartup`) and shows a notification only when something is expired or expiring, with **Show findings**. Click a finding to open the file; use the refresh button to rescan. It honours `certview.workspace.excludeGlobs`, reads at most 2,000 files, and skips files over 5 MB. Keystores are read only when they open without a password or with a password you chose to remember; the Radar never prompts.
+
 ## Certificate Signing Requests
 
 Open a `.csr` (PKCS#10) before sending it to a CA to check what you are about to request: subject, public key algorithm and size, signature algorithm, requested SANs and extensions, CSR SHA-1/SHA-256 fingerprints, SPKI fingerprints, and the public key PEM.
@@ -189,6 +201,7 @@ CertView is open to focused contributions in parsing, diagnostics, webview UX, t
 | `certview.workspace.excludeGlobs` | `[]` | Extra VS Code glob patterns to skip during Certificates panel scans |
 | `certview.workspace.autoRefresh` | `true` | Automatically refresh the Certificates panel when supported files change |
 | `certview.bundleReview.enabled` | `true` | Review PEM bundles and same-named certificate/key pairs: private key match, chain order (with a reorder quick fix), and missing intermediate |
+| `certview.radar.scanOnStartup` | `true` | Run the Certificate Radar when VS Code starts and notify about expired or expiring certificates |
 | `certview.ratingPrompt.enabled` | `true` | Occasionally ask for a Marketplace rating after regular use (at most twice) |
 
 ## Requirements

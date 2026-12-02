@@ -1,0 +1,67 @@
+import { CertificateInfo, getCertificateStatus } from "../models/certificate";
+import { reviewPemBundle } from "../parsers/bundleReview";
+import { getCertDisplayName } from "../utils/formatters";
+
+export type RadarSeverity = "error" | "warning" | "info";
+export type RadarKind = "expired" | "expiring" | "weak-key" | "self-signed" | "chain-order" | "keystore-locked";
+
+export interface RadarFinding {
+  severity: RadarSeverity;
+  kind: RadarKind;
+  /** Display name of the certificate, when the finding is about one. */
+  certificate?: string;
+  message: string;
+}
+
+const MIN_RSA_BITS = 2048;
+const MIN_EC_BITS = 256;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Findings for the certificates of one file. Pure: the caller parses the file. */
+export function inspectCertificates(certs: CertificateInfo[], warningDays: number, now: number = Date.now()): RadarFinding[] {
+  const findings: RadarFinding[] = [];
+  for (const cert of certs) {
+    const certificate = getCertDisplayName(cert.subject, cert.serialNumber);
+    const date = cert.validity.notAfter.toISOString().slice(0, 10);
+    const status = getCertificateStatus(cert, warningDays);
+    if (status === "expired") {
+      findings.push({ severity: "error", kind: "expired", certificate, message: `Expired on ${date}` });
+    } else if (status === "expiring-soon") {
+      const days = Math.max(0, Math.floor((cert.validity.notAfter.getTime() - now) / DAY_MS));
+      findings.push({ severity: "warning", kind: "expiring", certificate, message: `Expires in ${days} day${days === 1 ? "" : "s"} (${date})` });
+    }
+
+    const weakKey = weakKeyMessage(cert);
+    if (weakKey) findings.push({ severity: "warning", kind: "weak-key", certificate, message: weakKey });
+
+    if (cert.isSelfSigned && !cert.isCA) {
+      findings.push({ severity: "info", kind: "self-signed", certificate, message: "Self-signed end-entity certificate" });
+    }
+  }
+  return findings;
+}
+
+/** Chain order finding for PEM text, from the same review the viewer's bundle banner uses. */
+export function inspectPemChainOrder(text: string): RadarFinding[] {
+  return reviewPemBundle(text).findings
+    .filter(finding => finding.code === "chain-order")
+    .map(finding => ({ severity: "warning", kind: "chain-order", message: finding.message }));
+}
+
+function weakKeyMessage(cert: CertificateInfo): string | undefined {
+  const algorithm = cert.publicKeyAlgorithm.toUpperCase();
+  if ((algorithm.startsWith("RSA") || algorithm === "DSA") && cert.publicKeySize !== undefined && cert.publicKeySize < MIN_RSA_BITS) {
+    return `Weak ${algorithm === "DSA" ? "DSA" : "RSA"} key: ${cert.publicKeySize} bits (minimum ${MIN_RSA_BITS})`;
+  }
+  if (algorithm === "EC") {
+    const bits = ecCurveBits(cert.publicKeyCurve);
+    if (bits !== undefined && bits < MIN_EC_BITS) return `Weak EC key: ${cert.publicKeyCurve} (minimum ${MIN_EC_BITS} bits)`;
+  }
+  return undefined;
+}
+
+/** Field size from names such as "prime256v1 (P-256 / secp256r1)", "secp224r1" or "brainpoolP160r1". */
+function ecCurveBits(curve: string | undefined): number | undefined {
+  const match = curve?.match(/(?:P-|secp|prime|brainpoolP)(\d{3})/i);
+  return match ? Number(match[1]) : undefined;
+}
