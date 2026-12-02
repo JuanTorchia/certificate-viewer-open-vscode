@@ -207,6 +207,12 @@
           "default": true,
           "description": "Automatically refresh the Certificates explorer when supported certificate-related files change. Disable this in very large workspaces and use the manual refresh command instead."
         },
+        "certview.bundleReview.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Review PEM bundles and certificate/key pairs: private key match, chain order, and missing intermediate.",
+          "markdownDescription": "Review PEM files with several blocks and same-named certificate/key pairs (`server.crt` + `server.key`): private key ↔ certificate match (SPKI), chain order (leaf → intermediates → root) with a **Reorder chain** quick fix, and missing intermediate. Offline; encrypted keys are reported as not verifiable."
+        },
         "certview.ratingPrompt.enabled": {
           "type": "boolean",
           "default": true,

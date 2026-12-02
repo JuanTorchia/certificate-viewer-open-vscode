@@ -4,6 +4,9 @@ All notable changes to CertView are documented here.
 
 ## Unreleased
 
+### Added
+- PEM bundle review for multi-block PEM files and same-named certificate/key pairs: private key ↔ certificate SPKI mismatch (error, "key values mismatch"), encrypted keys reported as not verifiable (info), out-of-order chains (warning) with a "Reorder certificate chain" quick fix and viewer button that preserve PEM blocks, and a missing-intermediate notice (info). Findings appear in the Problems panel and as a banner in the viewer. Controlled by the new `certview.bundleReview.enabled` setting.
+
 ### Changed
 - Replaced development-tool override pins with documented safe-minimum ranges and removed the unused fast-uri cross-major override; resolved dependency versions and the exact minimatch security backport are unchanged (#68).
 

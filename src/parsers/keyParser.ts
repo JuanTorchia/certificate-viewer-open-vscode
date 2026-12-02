@@ -149,6 +149,11 @@ function friendlyCurveName(curve: string): string {
   return curve;
 }
 
+export function spkiSha256Fingerprint(key: crypto.KeyObject): string {
+  const publicKey = key.type === "private" ? crypto.createPublicKey(key) : key;
+  return fingerprint(publicKey.export({ type: "spki", format: "der" }) as Buffer, "sha256");
+}
+
 function fingerprint(bytes: Buffer, algorithm: "sha1" | "sha256"): string {
   return crypto.createHash(algorithm).update(bytes).digest("hex").toUpperCase().match(/.{2}/g)?.join(":") ?? "";
 }

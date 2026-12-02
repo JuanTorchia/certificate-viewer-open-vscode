@@ -153,6 +153,37 @@ suite("webview rendering safety", () => {
     assert.ok(html.includes("&lt;img src=x onerror=alert('chain-subject')&gt;"), html);
     assert.ok(html.includes("&lt;/span&gt;&lt;script&gt;alert('chain-issuer')&lt;/script&gt;"), html);
   });
+
+  test("renders the PEM bundle review banner with a reorder action", () => {
+    const run = runWebview({
+      ...(certificateTabsPayload() as Record<string, unknown>),
+      bundleReview: {
+        canReorder: true,
+        findings: [
+          { severity: "error", code: "key-mismatch", message: "Private key does not match <img src=x onerror=alert('review')>" },
+          { severity: "warning", code: "chain-order", message: "Certificate chain is out of order" },
+        ],
+      },
+    });
+    const html = run.elements.get("bundleReview")!.innerHTML;
+
+    assertNoRawHostileMarkup(html);
+    assert.ok(html.includes("PEM bundle review"), html);
+    assert.ok(html.includes('class="banner bundle-review err"'), html);
+    assert.ok(html.includes('data-action="reorderChain"'), html);
+    assert.ok(html.includes("&lt;img src=x onerror=alert('review')&gt;"), html);
+  });
+
+  test("omits the reorder action when the chain order is fine", () => {
+    const run = runWebview({
+      ...(certificateTabsPayload() as Record<string, unknown>),
+      bundleReview: { canReorder: false, findings: [{ severity: "info", code: "key-encrypted", message: "Private key is encrypted" }] },
+    });
+    const html = run.elements.get("bundleReview")!.innerHTML;
+
+    assert.ok(html.includes('class="banner bundle-review info"'), html);
+    assert.ok(!html.includes("reorderChain"), html);
+  });
 });
 
 function renderWebview(payload: unknown): string {
