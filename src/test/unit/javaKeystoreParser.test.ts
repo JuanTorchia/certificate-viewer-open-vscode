@@ -54,8 +54,8 @@ suite("javaKeystoreParser", () => {
 
   test("rejects truncated and corrupted keystores with a parser error, not a password error", () => {
     const store = buildJavaKeystore("JKS", "pw", [{ kind: "trusted-certificate", alias: "a", cert: keyFixtures().root }]);
-    for (const broken of [store.subarray(0, 20), store.subarray(0, store.length - 1)]) {
-      assert.throws(() => parseJavaKeystore(broken, "pw"), (error: unknown) => error instanceof Error);
+    for (const broken of [store.subarray(0, 20), store.subarray(0, store.length - 1), Buffer.concat([store.subarray(0, 40), Buffer.alloc(30)])]) {
+      assert.throws(() => parseJavaKeystore(broken, "pw"), (error: unknown) => error instanceof Error && !(error instanceof KeystorePasswordError));
     }
     assert.throws(() => parseJavaKeystore(Buffer.from("not a keystore"), "pw"), /Not a JKS or JCEKS keystore/);
   });

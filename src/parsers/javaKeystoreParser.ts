@@ -52,10 +52,6 @@ export function parseJavaKeystore(raw: Uint8Array, password: string): JavaKeysto
   if (data.length < 12 + DIGEST_LENGTH) throw new Error("Keystore is truncated.");
 
   const body = data.subarray(0, data.length - DIGEST_LENGTH);
-  if (!keystoreDigest(body, password).equals(data.subarray(data.length - DIGEST_LENGTH))) {
-    throw new KeystorePasswordError();
-  }
-
   const reader = new ByteReader(body);
   reader.u32();
   const version = reader.u32();
@@ -98,6 +94,10 @@ export function parseJavaKeystore(raw: Uint8Array, password: string): JavaKeysto
     }
   }
   if (reader.remaining() !== 0) throw new Error("Unexpected data after the last keystore entry.");
+  // Checked after the structure, so a damaged file reports where it broke rather than a wrong password.
+  if (!keystoreDigest(body, password).equals(data.subarray(data.length - DIGEST_LENGTH))) {
+    throw new KeystorePasswordError();
+  }
   return { type, entries, certificatePems };
 }
 
