@@ -76,6 +76,11 @@
         "command": "certview.refreshTree",
         "title": "CertView: Refresh",
         "icon": "$(refresh)"
+      },
+      {
+        "command": "certview.radar.rescan",
+        "title": "CertView: Rescan Certificate Radar",
+        "icon": "$(refresh)"
       }
     ],
     "customEditors": [
@@ -152,6 +157,12 @@
           "name": "Certificates",
           "icon": "$(shield)",
           "contextualTitle": "Certificate Explorer"
+        },
+        {
+          "id": "certview.radar",
+          "name": "Certificate Radar",
+          "icon": "$(radio-tower)",
+          "contextualTitle": "Certificate Radar"
         }
       ]
     },
@@ -160,6 +171,11 @@
         {
           "command": "certview.refreshTree",
           "when": "view == certview.certExplorer",
+          "group": "navigation"
+        },
+        {
+          "command": "certview.radar.rescan",
+          "when": "view == certview.radar",
           "group": "navigation"
         }
       ],
@@ -223,6 +239,12 @@
           "default": true,
           "description": "Review PEM bundles and certificate/key pairs: private key match, chain order, and missing intermediate.",
           "markdownDescription": "Review PEM files with several blocks and same-named certificate/key pairs (`server.crt` + `server.key`): private key ↔ certificate match (SPKI), chain order (leaf → intermediates → root) with a **Reorder chain** quick fix, and missing intermediate. Offline; encrypted keys are reported as not verifiable."
+        },
+        "certview.radar.scanOnStartup": {
+          "type": "boolean",
+          "default": true,
+          "description": "Scan the workspace with the Certificate Radar when VS Code starts, and notify about expired or expiring certificates.",
+          "markdownDescription": "Scan the workspace with the **Certificate Radar** when VS Code starts and show a notification when a certificate is expired or expires within `#certview.warningDaysBeforeExpiry#` days. The scan is local, honours `#certview.workspace.excludeGlobs#`, reads at most 2,000 files and opens keystores only with a remembered or empty password."
         },
         "certview.ratingPrompt.enabled": {
           "type": "boolean",
