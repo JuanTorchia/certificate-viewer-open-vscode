@@ -7,6 +7,9 @@ All notable changes to CertView are documented here.
 ### Added
 - JKS and JCEKS keystores (`.jks`, `.jceks`, `.keystore`): certificates of every entry and an entry list by alias and type. Private and secret key entries are never decrypted, shown or exported; the store's integrity digest is checked with the password. `.keystore` files that are PKCS#12 open too. As with PKCS#12, the password stays on the extension host and only public certificates go to the lint worker.
 - Optional remembered keystore passwords for JKS, JCEKS and PKCS#12: after a successful open CertView offers to remember the password in VS Code's secret storage. Nothing is stored unless you choose *Remember*; a stale password is dropped, and the viewer has *Forget saved password*.
+- File validity banner on files with several certificates: the worst status in the file (expired, not yet valid, expiring within `certview.warningDaysBeforeExpiry`, valid) with the earliest expiry date.
+- ASN.1 view: *Show ASN.1 structure* on certificate, CSR and CRL cards, with OID names and encapsulated DER in OCTET/BIT STRINGs decoded; capped at 5,000 nodes.
+- Opened by content: certificates, PKCS#7, CSRs and CRLs in `.txt`, `.key` or extensionless files get an *Open in CertView* code lens, and a certificate saved as `.key`/`.pub` now renders as a certificate instead of a key parse error. CertView now activates on startup so the code lens is available without opening a certificate first.
 
 ### Changed
 - Moved certificate parsing and linting to a worker thread that starts on first use, so large or complex files do not block the VS Code extension host. A request that runs longer than 30 seconds, or a worker crash, is reported as a parse error and the next request starts a fresh worker. PKCS#12 passwords and private-key material stay on the host; only extracted public certificates are sent to the worker (#110).

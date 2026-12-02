@@ -204,6 +204,39 @@ suite("webview rendering safety", () => {
     assert.ok(!html.includes("forgetPassword"), html);
   });
 
+  test("shows a file validity banner for files with several certificates", () => {
+    const run = runWebview({
+      ...(certificateTabsPayload() as Record<string, unknown>),
+      validity: { status: "expired", message: "1 of 2 certificates expired <img src=x>" },
+    });
+    const html = run.elements.get("fileValidity")!.innerHTML;
+    assertNoRawHostileMarkup(html);
+    assert.ok(html.includes('class="banner file-validity err"'), html);
+    assert.ok(html.includes("1 of 2 certificates expired"), html);
+
+    const single = runWebview({ ...(certificateTabsPayload({ count: 1 }) as Record<string, unknown>), validity: { status: "valid", message: "Certificate valid" } });
+    assert.strictEqual(single.elements.get("fileValidity")?.innerHTML ?? "", "");
+  });
+
+  test("requests the ASN.1 structure and renders the reply as text", () => {
+    const run = runWebview(certificateTabsPayload());
+    assert.ok(run.elements.get("app")!.innerHTML.includes('data-action="asn1" data-kind="cert" data-i="0"'));
+    run.elements.get("app")!.clickAction("asn1", { kind: "cert", i: "1" });
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(run.posted)), [{ command: "asn1", kind: "cert", index: 1 }]);
+
+    run.receive({ command: "asn1", kind: "cert", index: 1, truncated: true, lines: [
+      { depth: 0, tag: "SEQUENCE" },
+      { depth: 1, tag: "UTF8String", detail: "<script>alert(1)</script>" },
+    ] });
+    const html = run.elements.get("asn1-cert-1")!.innerHTML;
+    assertNoRawHostileMarkup(html);
+    assert.ok(html.includes("SEQUENCE\n  UTF8String  &lt;script&gt;"), html);
+    assert.ok(html.includes("truncated after 2 nodes"), html);
+
+    run.elements.get("app")!.clickAction("asn1", { kind: "cert", i: "1" });
+    assert.strictEqual(run.elements.get("asn1-cert-1")!.innerHTML, "");
+  });
+
   test("omits the reorder action when the chain order is fine", () => {
     const run = runWebview({
       ...(certificateTabsPayload() as Record<string, unknown>),
@@ -224,7 +257,11 @@ function renderWebview(payload: unknown): string {
 function runWebview(payload: unknown, initialState: Record<string, unknown> = {}): {
   elements: Map<string, FakeElement>;
   state: Record<string, unknown>;
+  posted: unknown[];
+  receive(message: unknown): void;
 } {
+  const posted: unknown[] = [];
+  let messageListener: ((event: { data: unknown }) => void) | undefined;
   const elements = new Map<string, FakeElement>();
   elements.set("__cv", new FakeElement(JSON.stringify(payload)));
   elements.set("app", new FakeElement());
@@ -245,21 +282,26 @@ function runWebview(payload: unknown, initialState: Record<string, unknown> = {}
   const context = {
     acquireVsCodeApi: (): {
       getState(): Record<string, unknown>;
-      postMessage(): void;
+      postMessage(message: unknown): void;
       setState(nextState: Record<string, unknown>): void;
     } => ({
       getState: (): Record<string, unknown> => ({ ...state }),
-      postMessage: (): void => {},
+      postMessage: (message: unknown): void => { posted.push(message); },
       setState: (nextState: Record<string, unknown>): void => {
         for (const key of Object.keys(state)) delete state[key];
         Object.assign(state, nextState);
       },
     }),
     document,
+    window: {
+      addEventListener: (type: string, listener: (event: { data: unknown }) => void): void => {
+        if (type === "message") messageListener = listener;
+      },
+    },
   };
 
   vm.runInNewContext(fs.readFileSync(WEBVIEW_SCRIPT, "utf8"), context);
-  return { elements, state };
+  return { elements, state, posted, receive: message => messageListener?.({ data: message }) };
 }
 
 function assertNoRawHostileMarkup(html: string): void {
@@ -292,6 +334,10 @@ class FakeElement {
     this.clickListener?.({ target: new FakeClickable("tab", { i: index }) });
   }
 
+  clickAction(action: string, dataset: Record<string, string>): void {
+    this.clickListener?.({ target: new FakeClickable(`[data-action="${action}"]`, dataset) });
+  }
+
   replaceChildren(fragment: { html?: string }): void {
     this.innerHTML = fragment.html ?? "";
     delete this.dataset.actionsWired;
@@ -306,6 +352,7 @@ class FakeClickable {
 
   closest(selector: string): FakeClickable | null {
     if (selector === ".tab" && this.className === "tab") return this;
+    if (selector === this.className) return this;
     return null;
   }
 }

@@ -256,6 +256,52 @@
       + '</section>';
   }
 
+  // ── File validity banner and ASN.1 view ────────────────────────────────────
+
+  function renderFileValidity(validity, certCount) {
+    if (!validity || certCount < 2) return;
+    var cls = { valid: 'ok', expired: 'err', 'expiring-soon': 'warn', 'not-yet-valid': 'info' };
+    setReviewedHtml('fileValidity', '<div class="banner file-validity ' + (cls[validity.status] || 'info') + '" role="status">' + esc(validity.message) + '</div>');
+  }
+
+  var asn1Shown = {};
+
+  function asn1Toggle(kind, index) {
+    return '<button class="link-btn" data-action="asn1" data-kind="' + esc(kind) + '" data-i="' + esc(index) + '">Show ASN.1 structure</button>'
+      + '<div id="asn1-' + esc(kind) + '-' + esc(index) + '"></div>';
+  }
+
+  function toggleAsn1(kind, index) {
+    var id = 'asn1-' + kind + '-' + index;
+    if (asn1Shown[id]) {
+      asn1Shown[id] = false;
+      setReviewedHtml(id, '');
+      return;
+    }
+    asn1Shown[id] = true;
+    vscode.postMessage({ command: 'asn1', kind: kind, index: index });
+  }
+
+  function renderAsn1(message) {
+    var id = 'asn1-' + message.kind + '-' + message.index;
+    if (!asn1Shown[id]) return;
+    if (message.error) {
+      setReviewedHtml(id, '<pre class="asn1">' + esc(message.error) + '</pre>');
+      return;
+    }
+    var text = (message.lines || []).map(function (line) {
+      return new Array(line.depth + 1).join('  ') + line.tag + (line.detail ? '  ' + line.detail : '');
+    }).join('\n');
+    setReviewedHtml(id, '<pre class="asn1" aria-label="ASN.1 structure">' + esc(text)
+      + (message.truncated ? esc('\n\u2026 truncated after ' + message.lines.length + ' nodes') : '') + '</pre>');
+  }
+
+  if (typeof window !== 'undefined' && window.addEventListener) {
+    window.addEventListener('message', function (event) {
+      if (event.data && event.data.command === 'asn1') renderAsn1(event.data);
+    });
+  }
+
   // ── Certificate view ────────────────────────────────────────────────────────
 
   function renderCerts(certs, warningDays, targetId) {
@@ -268,7 +314,7 @@
       return '<div class="banner ' + cls[c.status] + '">' + esc(labels[c.status]) + ' \u2014 ' + esc(c.relExpiry) + '</div>';
     }
 
-    function renderCert(c) {
+    function renderCert(c, i) {
       return validationBanner(c.findings, c.lintReport)
         + banner(c)
         + section('cert.subject', 'Subject', nameFields(c.subject))
@@ -292,6 +338,7 @@
           + row('cert.selfSigned', 'Self-Signed', c.selfSigned ? 'Yes' : 'No')
           + row('cert.isCA', 'CA Certificate', c.isCA ? 'Yes' : 'No'))
         + (c.publicKeyPem ? section('cert.publicKey', 'Public Key', row('cert.publicKey.pem', 'Public Key PEM', c.publicKeyPem)) : '')
+        + asn1Toggle('cert', i)
         + '<button class="link-btn" data-action="openRaw">Open as text \u2197</button>';
     }
 
@@ -302,7 +349,7 @@
         }).join('') + '</div>'
         : '';
       var panels = certs.map(function (c, i) {
-        return '<div class="panel' + (i === active ? ' active' : '') + '" data-p="' + i + '">' + renderCert(c) + '</div>';
+        return '<div class="panel' + (i === active ? ' active' : '') + '" data-p="' + i + '">' + renderCert(c, i) + '</div>';
       }).join('');
       setReviewedHtml(targetId, renderChainSummary(certs) + tabs + panels);
       wireActions(targetId, function (button) {
@@ -344,7 +391,7 @@
   function renderCsrs(csrs) {
     var active = 0;
 
-    function renderCsr(c) {
+    function renderCsr(c, i) {
       return '<div class="badge-type">CERTIFICATE SIGNING REQUEST</div>'
         + section('csr.subject', 'Subject', nameFields(c.subject))
         + section('csr.publicKey', 'Public Key',
@@ -355,7 +402,8 @@
         + (c.sans && c.sans.length ? section('cert.san', 'Subject Alternative Names', tags('cert.san', c.sans)) : '')
         + (c.requestedExtensions && c.requestedExtensions.length ? section('cert.extensions', 'Requested Extensions', tags('cert.extensions', c.requestedExtensions)) : '')
         + section('Fingerprints', fpRow('cert.fingerprint.sha1', 'CSR SHA-1', c.fingerprints.sha1) + fpRow('cert.fingerprint.sha256', 'CSR SHA-256', c.fingerprints.sha256) + (c.spkiFingerprints ? fpRow('key.spki.sha1', 'SPKI SHA-1', c.spkiFingerprints.sha1) + fpRow('key.spki.sha256', 'SPKI SHA-256', c.spkiFingerprints.sha256) : ''))
-        + (c.publicKeyPem ? section('cert.publicKey', 'Public Key PEM', row('key.publicKeyPem', 'Public Key PEM', c.publicKeyPem)) : '');
+        + (c.publicKeyPem ? section('cert.publicKey', 'Public Key PEM', row('key.publicKeyPem', 'Public Key PEM', c.publicKeyPem)) : '')
+        + asn1Toggle('csr', i);
     }
 
     function render() {
@@ -365,7 +413,7 @@
         }).join('') + '</div>'
         : '';
       var panels = csrs.map(function (c, i) {
-        return '<div class="panel' + (i === active ? ' active' : '') + '" data-p="' + i + '">' + renderCsr(c) + '</div>';
+        return '<div class="panel' + (i === active ? ' active' : '') + '" data-p="' + i + '">' + renderCsr(c, i) + '</div>';
       }).join('');
       setReviewedHtml('app', tabsHtml + panels);
       wireActions('app', function (button) { active = parseInt(button.dataset.i, 10); render(); });
@@ -387,6 +435,7 @@
         + row('cert.extensions', 'Authority Key Identifier', data.authorityKeyIdentifier)
         + (data.fingerprints ? fpRow('cert.fingerprint.sha1', 'SHA-1', data.fingerprints.sha1) + fpRow('cert.fingerprint.sha256', 'SHA-256', data.fingerprints.sha256) : '')
         + (data.revokedCount >= 0 ? row('crl.revokedEntries', 'Revoked Entries', String(data.revokedCount)) : ''))
+      + asn1Toggle('crl', 0)
       + '<button class="link-btn" data-action="openRaw">Open raw \u2197</button>';
     setReviewedHtml('app', html);
     wireActions('app');
@@ -423,6 +472,11 @@
       var tab = target.closest('.tab');
       if (tab && root.contains(tab) && onTab) {
         onTab(tab);
+        return;
+      }
+      var asn1 = target.closest('[data-action="asn1"]');
+      if (asn1 && root.contains(asn1)) {
+        toggleAsn1(asn1.dataset.kind, numberInRange(asn1.dataset.i, 0, 10000, 0));
         return;
       }
       var openRaw = target.closest('[data-action="openRaw"]');
@@ -474,8 +528,8 @@
   renderBundleReview(doc.bundleReview);
 
   switch (doc.type) {
-    case 'certificates': renderKeystore(doc.keystore); renderCerts(doc.certs, doc.warningDays); break;
-    case 'bundle': renderBundle(doc); break;
+    case 'certificates': renderFileValidity(doc.validity, doc.certs.length); renderKeystore(doc.keystore); renderCerts(doc.certs, doc.warningDays); break;
+    case 'bundle': renderFileValidity(doc.validity, doc.certs.length); renderBundle(doc); break;
     case 'csr': renderCsrs(doc.csrs); break;
     case 'crl': renderCrl(doc.crl); break;
     case 'keys': renderKeys(doc.keys); break;

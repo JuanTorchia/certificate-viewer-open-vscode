@@ -11,6 +11,7 @@ import { ParsedDocumentCache } from "../parsers/parsedDocumentCache";
 import { SuccessfulViewListener } from "./ratingPromptController";
 import { reviewPemBundle } from "../parsers/bundleReview";
 import { reviewBundleFile } from "./bundleReview";
+import { buildAsn1Tree, derForAsn1View } from "../parsers/asn1Tree";
 
 export class CertEditorProvider implements vscode.CustomReadonlyEditorProvider {
   public static readonly viewType = "certview.certEditor";
@@ -101,7 +102,7 @@ export class CertEditorProvider implements vscode.CustomReadonlyEditorProvider {
       this.onSuccessfulView?.();
     }
 
-    webviewPanel.webview.onDidReceiveMessage(async (msg: { command: string; data?: string }) => {
+    webviewPanel.webview.onDidReceiveMessage(async (msg: { command: string; data?: string; kind?: string; index?: number }) => {
       switch (msg.command) {
         case "copyText":
           if (msg.data) {
@@ -122,6 +123,9 @@ export class CertEditorProvider implements vscode.CustomReadonlyEditorProvider {
             show();
           }
           vscode.window.showInformationMessage(`CertView: Forgot the saved password for ${path.basename(document.uri.fsPath)}.`);
+          break;
+        case "asn1":
+          await webviewPanel.webview.postMessage({ command: "asn1", kind: msg.kind, index: msg.index, ...asn1View(parsed, msg.kind, msg.index) });
           break;
       }
     });
@@ -205,4 +209,14 @@ export class CertEditorProvider implements vscode.CustomReadonlyEditorProvider {
     };
   }
 
+}
+
+function asn1View(doc: ParsedDocument | undefined, kind: unknown, index: unknown): Record<string, unknown> {
+  const der = doc && typeof kind === "string" && typeof index === "number" ? derForAsn1View(doc, kind, index) : undefined;
+  if (!der) return { error: "No DER data for this item." };
+  try {
+    return { ...buildAsn1Tree(der) };
+  } catch (error) {
+    return { error: `Could not decode the ASN.1 structure: ${error instanceof Error ? error.message : String(error)}` };
+  }
 }

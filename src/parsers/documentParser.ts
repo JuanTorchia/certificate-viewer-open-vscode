@@ -28,6 +28,8 @@ export function parseDocument(raw: Uint8Array, filename: string): ParsedDocument
         if (hasCertificates && hasKeys) {
           return { type: "bundle", certificates: parseCertificateFile(text), keys: parseKeyPemBlocks(text) };
         }
+        // A certificate, CSR or CRL saved as .key/.pub opens by its content.
+        if (!hasKeys) return parseDocument(raw, `${filename}.pem`);
       }
       return { type: "keys", items: parseKeyFile(raw, filename) };
     }

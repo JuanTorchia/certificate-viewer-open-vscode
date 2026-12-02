@@ -151,3 +151,16 @@ export function detectFormat(
   const type = blocks[0].type as KnownPemType;
   return type;
 }
+
+const VIEWABLE_PEM_HEADER_RE = /^-----BEGIN (?:TRUSTED CERTIFICATE|CERTIFICATE|PKCS7|CERTIFICATE REQUEST|NEW CERTIFICATE REQUEST|X509 CRL)-----\s*$/;
+export const CONTENT_SNIFF_CHARS = 64 * 1024;
+
+/**
+ * Line of the first certificate, PKCS#7, CSR or CRL BEGIN boundary in the first 64 KiB, so a file
+ * saved as .txt or without an extension can be offered to the viewer. Keys alone do not count.
+ */
+export function findViewablePemHeader(text: string): number | undefined {
+  const lines = text.slice(0, CONTENT_SNIFF_CHARS).split("\n");
+  const index = lines.findIndex(line => VIEWABLE_PEM_HEADER_RE.test(line.trim()));
+  return index >= 0 ? index : undefined;
+}

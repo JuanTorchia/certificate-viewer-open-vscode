@@ -1,9 +1,9 @@
 import * as vscode from "vscode";
 import * as crypto from "crypto";
 import { ParsedDocument } from "../models/parsedDocument";
-import { CertificateInfo, getCertificateStatus } from "../models/certificate";
+import { CertificateInfo, getCertificateStatus, summarizeValidity } from "../models/certificate";
 import { CsrInfo } from "../parsers/csrParser";
-import { formatDate, formatRelativeExpiry, getCertDisplayName } from "../utils/formatters";
+import { describeValidity, formatDate, formatRelativeExpiry, getCertDisplayName } from "../utils/formatters";
 import { BundleReview } from "../parsers/bundleReview";
 
 export function buildWebviewHtml(
@@ -42,6 +42,8 @@ export function buildWebviewHtml(
     .banner.warn{background:rgba(255,180,0,.15);color:#e5a500}
     .banner.err {background:rgba(220,50,50,.15);color:#f14c4c}
     .banner.info{background:rgba(100,150,255,.15);color:#82b1ff}
+    .asn1{margin:8px 0;padding:8px 12px;border:1px solid var(--vscode-panel-border,#3c3c3c);border-radius:6px;overflow:auto;max-height:480px;
+          font-family:var(--vscode-editor-font-family,ui-monospace,SFMono-Regular,Consolas,monospace);font-size:.85em;white-space:pre}
     .bundle-review ul{margin:6px 0 0 18px;font-weight:400}
     .bundle-review .copy-btn{margin:8px 0 0}
     .chain-summary{border:1px solid var(--vscode-panel-border,#3c3c3c);border-radius:6px;margin-bottom:12px;overflow:hidden}
@@ -99,6 +101,7 @@ export function buildWebviewHtml(
 </head>
 <body>
   <div id="__cv" data-payload="${escapeAttr(JSON.stringify(payload))}" style="display:none"></div>
+  <div id="fileValidity"></div>
   <div id="bundleReview"></div>
   <div id="keystore"></div>
   <div id="app"></div>
@@ -117,12 +120,17 @@ function serializeBundleReview(review: BundleReview | undefined): Record<string,
   };
 }
 
+function serializeValidity(certs: CertificateInfo[], warningDays: number): Record<string, unknown> | undefined {
+  const summary = summarizeValidity(certs, warningDays);
+  return summary && { status: summary.status, message: describeValidity(summary, warningDays) };
+}
+
 function buildPayload(doc: ParsedDocument, warningDays: number): Record<string, unknown> {
   switch (doc.type) {
     case "certificates":
-      return { type: "certificates", certs: doc.items.map(c => serializeCert(c, warningDays)), warningDays, keystore: doc.keystore };
+      return { type: "certificates", certs: doc.items.map(c => serializeCert(c, warningDays)), warningDays, keystore: doc.keystore, validity: serializeValidity(doc.items, warningDays) };
     case "bundle":
-      return { type: "bundle", certs: doc.certificates.map(c => serializeCert(c, warningDays)), keys: doc.keys, warningDays };
+      return { type: "bundle", certs: doc.certificates.map(c => serializeCert(c, warningDays)), keys: doc.keys, warningDays, validity: serializeValidity(doc.certificates, warningDays) };
     case "csr":
       return { type: "csr", csrs: doc.items.map(serializeCsr) };
     case "crl":

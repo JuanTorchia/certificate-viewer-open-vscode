@@ -1,4 +1,4 @@
-import { CertificateSubject } from "../models/certificate";
+import { CertificateSubject, ValiditySummary } from "../models/certificate";
 
 /**
  * Formats a Date to a human-readable string.
@@ -47,4 +47,18 @@ export function subjectToString(subject: CertificateSubject): string {
  */
 export function getCertDisplayName(subject: CertificateSubject, serialNumber: string): string {
   return subject.commonName ?? subject.organization?.[0] ?? `Serial: ${serialNumber.slice(0, 12)}...`;
+}
+
+/** One-line text for the file validity banner, e.g. "2 of 3 certificates expired · earliest 2026-01-31". */
+export function describeValidity(summary: ValiditySummary, warningDays: number): string {
+  const date = summary.earliestNotAfter.toISOString().slice(0, 10);
+  const some = (phrase: string): string => summary.total === 1
+    ? `Certificate ${phrase}`
+    : `${summary.count} of ${summary.total} certificates ${phrase}`;
+  switch (summary.status) {
+    case "expired": return `${some("expired")} · earliest expired ${date}`;
+    case "not-yet-valid": return `${some("not yet valid")} · earliest expiry ${date}`;
+    case "expiring-soon": return `${some(`expiring within ${warningDays} days`)} · earliest ${date}`;
+    case "valid": return `${summary.total === 1 ? "Certificate valid" : `All ${summary.total} certificates valid`} · earliest expiry ${date}`;
+  }
 }

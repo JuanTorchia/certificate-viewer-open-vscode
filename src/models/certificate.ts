@@ -101,3 +101,24 @@ export function getExpiryDescription(cert: CertificateInfo, warningDays: number)
   if (days <= warningDays) return `Expires in ${days}d`;
   return cert.validity.notAfter.toLocaleDateString();
 }
+
+export interface ValiditySummary {
+  status: CertificateStatus;
+  /** Certificates in the file that have this status. */
+  count: number;
+  total: number;
+  /** Earliest notAfter among the certificates with this status. */
+  earliestNotAfter: Date;
+}
+
+const STATUS_PRIORITY: CertificateStatus[] = ["expired", "not-yet-valid", "expiring-soon", "valid"];
+
+/** The worst status in a file (expired > not yet valid > expiring > valid) with its earliest expiry. */
+export function summarizeValidity(certs: CertificateInfo[], warningDays: number = 30): ValiditySummary | undefined {
+  if (certs.length === 0) return undefined;
+  const statuses = certs.map(cert => getCertificateStatus(cert, warningDays));
+  const status = STATUS_PRIORITY.find(candidate => statuses.includes(candidate))!;
+  const matching = certs.filter((_, index) => statuses[index] === status);
+  const earliestNotAfter = matching.reduce((earliest, cert) => cert.validity.notAfter < earliest ? cert.validity.notAfter : earliest, matching[0].validity.notAfter);
+  return { status, count: matching.length, total: certs.length, earliestNotAfter };
+}
