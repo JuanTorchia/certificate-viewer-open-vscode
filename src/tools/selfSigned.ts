@@ -140,7 +140,7 @@ function extension(id: string, critical: boolean, value: Node): Node {
 // HMAC-SHA256 with the RFC 7292 key derivation. Built by hand because node-forge only writes RSA keys.
 
 function buildPkcs12(certDer: Buffer, privateKey: crypto.KeyObject, password: string, friendlyName: string): Buffer {
-  const localKeyId = crypto.createHash("sha1").update(certDer).digest();
+  const localKeyId = crypto.createHash("sha256").update(certDer).digest();
   const attributes = set([
     seq([oid(OID.friendlyName), set([asn1.create(Class.UNIVERSAL, Type.BMPSTRING, false, friendlyName)])]),
     seq([oid(OID.localKeyId), set([octetString(localKeyId)])]),
