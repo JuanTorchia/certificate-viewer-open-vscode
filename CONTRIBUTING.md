@@ -137,7 +137,7 @@ Current classification (all are safe-minimum ranges, not exact clamps):
 | `tmp` | `^0.2.7` | Tooling temporary files; stays below0.3.0 |
 | `undici` | `^8.11.2` | Publishing HTTP tooling |
 | `uuid` | `^14.0.1` | Publishing tooling identifiers |
-| `glob` | `^14.0.3` | Package/test file discovery |
+| `glob` | `^14.0.6` | Package/test file discovery |
 
 These ranges retain the already-reviewed major lines; they do not establish
 that every historical cross-major override is compatible with every future
