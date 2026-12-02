@@ -3,6 +3,7 @@ import * as fs from "fs";
 import * as path from "path";
 import * as vm from "vm";
 
+const WEBVIEW_ORIGIN = "vscode-webview://certview-test";
 const WEBVIEW_SCRIPT = path.resolve(__dirname, "../../../media/webview.js");
 const CERT_EDITOR_PROVIDER = path.resolve(__dirname, "../../providers/certEditorProvider.js");
 const EXTENSION = path.resolve(__dirname, "../../extension.js");
@@ -235,6 +236,14 @@ suite("webview rendering safety", () => {
 
     run.elements.get("app")!.clickAction("asn1", { kind: "cert", i: "1" });
     assert.strictEqual(run.elements.get("asn1-cert-1")!.innerHTML, "");
+
+    run.elements.get("app")!.clickAction("asn1", { kind: "cert", i: "1" });
+    const reply = { command: "asn1", kind: "cert", index: 1, lines: [{ depth: 0, tag: "SEQUENCE" }] };
+    const before = run.elements.get("asn1-cert-1")!.innerHTML;
+    run.receive(reply, "https://attacker.example");
+    assert.strictEqual(run.elements.get("asn1-cert-1")!.innerHTML, before, "messages from another origin are ignored");
+    run.receive(reply);
+    assert.ok(run.elements.get("asn1-cert-1")!.innerHTML.includes("SEQUENCE"));
   });
 
   test("omits the reorder action when the chain order is fine", () => {
@@ -258,10 +267,10 @@ function runWebview(payload: unknown, initialState: Record<string, unknown> = {}
   elements: Map<string, FakeElement>;
   state: Record<string, unknown>;
   posted: unknown[];
-  receive(message: unknown): void;
+  receive(message: unknown, origin?: string): void;
 } {
   const posted: unknown[] = [];
-  let messageListener: ((event: { data: unknown }) => void) | undefined;
+  let messageListener: ((event: { data: unknown; origin: string }) => void) | undefined;
   const elements = new Map<string, FakeElement>();
   elements.set("__cv", new FakeElement(JSON.stringify(payload)));
   elements.set("app", new FakeElement());
@@ -294,14 +303,15 @@ function runWebview(payload: unknown, initialState: Record<string, unknown> = {}
     }),
     document,
     window: {
-      addEventListener: (type: string, listener: (event: { data: unknown }) => void): void => {
+      origin: WEBVIEW_ORIGIN,
+      addEventListener: (type: string, listener: (event: { data: unknown; origin: string }) => void): void => {
         if (type === "message") messageListener = listener;
       },
     },
   };
 
   vm.runInNewContext(fs.readFileSync(WEBVIEW_SCRIPT, "utf8"), context);
-  return { elements, state, posted, receive: message => messageListener?.({ data: message }) };
+  return { elements, state, posted, receive: (message, origin = WEBVIEW_ORIGIN) => messageListener?.({ data: message, origin }) };
 }
 
 function assertNoRawHostileMarkup(html: string): void {

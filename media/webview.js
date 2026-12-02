@@ -298,6 +298,8 @@
 
   if (typeof window !== 'undefined' && window.addEventListener) {
     window.addEventListener('message', function (event) {
+      // Only the VS Code webview host, which shares this frame's origin, may send replies.
+      if (event.origin !== window.origin) return;
       if (event.data && event.data.command === 'asn1') renderAsn1(event.data);
     });
   }
