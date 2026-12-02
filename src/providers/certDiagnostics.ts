@@ -92,7 +92,7 @@ export class CertDiagnosticsProvider implements vscode.Disposable {
       if (version !== undefined && doc.version !== version) return;
       const parsed = parseDocument(raw, doc.uri.fsPath);
       const review = await reviewBundle(doc.uri, text);
-      if (version !== undefined && doc.version !== version) return;
+      if (doc.isClosed || (version !== undefined && doc.version !== version)) return;
       this.setDiagnostics(doc.uri, parsed, review);
     } catch (error) {
       this.collection.set(doc.uri, [diagnosticFromError(error)]);
