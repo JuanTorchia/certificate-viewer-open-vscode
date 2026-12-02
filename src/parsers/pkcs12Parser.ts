@@ -48,11 +48,13 @@ export function extractPkcs12CertPems(raw: Uint8Array, password: string): string
   const pems: string[] = [];
   for (const sc of p12.safeContents) {
     for (const bag of sc.safeBags) {
-      if (bag.type !== forge.pki.oids.certBag || !bag.cert) {
+      if (bag.type !== forge.pki.oids.certBag) {
         continue;
       }
       try {
-        pems.push(forge.pki.certificateToPem(bag.cert));
+        // node-forge decodes only RSA certificates; for EC and others it keeps the raw ASN.1.
+        if (bag.cert) pems.push(forge.pki.certificateToPem(bag.cert));
+        else if (bag.asn1) pems.push(forge.pem.encode({ type: "CERTIFICATE", body: forge.asn1.toDer(bag.asn1).getBytes() }));
       } catch {
         // skip unreadable cert bags
       }

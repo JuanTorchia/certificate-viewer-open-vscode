@@ -9,6 +9,7 @@ const { parseCsrFile } = require("../out/parsers/csrParser");
 const { parsePkcs12, Pkcs12PasswordError } = require("../out/parsers/pkcs12Parser");
 const { parseJavaKeystore, KeystorePasswordError } = require("../out/parsers/javaKeystoreParser");
 const { buildJavaKeystore } = require("../out/test/javaKeystoreFixtures");
+const { generateSelfSigned } = require("../out/tools/selfSigned");
 
 const fixtures = path.resolve(__dirname, "../out/test/fixtures/certs");
 const certificate = fs.readFileSync(path.join(fixtures, "self-signed.pem"), "utf8");
@@ -22,6 +23,11 @@ const jks = buildJavaKeystore("JCEKS", "changeit", [{ kind: "secret-key", alias:
 assert.equal(parseJavaKeystore(jks, "changeit").certificatePems.length, 1);
 assert.throws(() => parseJavaKeystore(jks, "wrong"), KeystorePasswordError);
 
+// Disposable self-signed EC certificate; its key exists only inside the in-memory PKCS#12.
+const pkcs12Password = crypto.randomBytes(12).toString("hex");
+const generated = generateSelfSigned({ commonName: "runtime-check", dnsNames: ["runtime-check.example.test"], validityDays: 1, keyType: "EC-P256", password: pkcs12Password });
+assert.equal(parsePkcs12(generated.pkcs12, pkcs12Password)[0].subject.commonName, "runtime-check");
+
 // Generate a disposable CSR in memory; never persist or print its private key.
 const keys = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 });
 const request = forge.pki.createCertificationRequest();
@@ -32,4 +38,4 @@ assert.equal(parseCsrFile(forge.pki.certificationRequestToPem(request))[0].subje
 
 assert.throws(() => parseCsrFile("-----BEGIN CERTIFICATE REQUEST-----\nAA==\n-----END CERTIFICATE-----"), /does not match BEGIN/);
 assert.throws(() => forge.pkcs12.generateKey("synthetic", forge.util.createBuffer("salt"), 3, 0, 32), /iteration count/);
-console.log(`Parser compatibility checks passed on ${process.version}: certificate, CSR, PFX, JKS and security rejection paths.`);
+console.log(`Parser compatibility checks passed on ${process.version}: certificate, CSR, PFX, JKS, self-signed generation and security rejection paths.`);

@@ -8,6 +8,7 @@ import { createRatingPrompt } from "./providers/ratingPromptController";
 import { registerChainReorderCodeActions } from "./providers/bundleReview";
 import { OpenByContentCodeLensProvider } from "./providers/openByContent";
 import { CertificateRadar } from "./radar/certificateRadar";
+import { registerToolCommands } from "./tools/toolCommands";
 
 export function activate(context: vscode.ExtensionContext): void {
   const lintWorker = new LintWorkerClient(vscode.Uri.joinPath(context.extensionUri, "out", "workers", "lintWorker.js").fsPath);
@@ -38,6 +39,7 @@ export function activate(context: vscode.ExtensionContext): void {
   context.subscriptions.push(treeView, treeProvider);
 
   CertificateRadar.register(context, parsedDocumentCache, lintWorker);
+  registerToolCommands(context, parsedDocumentCache, lintWorker);
 
   // Command: Refresh tree
   context.subscriptions.push(
