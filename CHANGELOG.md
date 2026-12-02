@@ -11,6 +11,7 @@ All notable changes to CertView are documented here.
 - Replaced development-tool override pins with documented safe-minimum ranges and removed the unused fast-uri cross-major override; resolved dependency versions and the exact minimatch security backport are unchanged (#68).
 
 ### Security
+- Raised the development-only glob safe minimum to 14.0.6 (resolving glob 14.0.7 and minimatch 11.0.10), fixing GHSA-qxr8-q827-836c and GHSA-cf2h-pxjq-68xw in package/test file discovery tooling; refreshed ESLint's cross-spawn to 7.1.2 (GHSA-ghv9-86vm-4v8m). The extension runtime is unchanged.
 - Updated development-only qs, serialize-javascript and glob to patched releases; backported minimatch preprocessing limits while retaining APIs used by existing tooling. Dependency audits still report the minimatch version because they do not recognize the source backport (#121).
 
 ## 0.5.4 - 2026-11-02
