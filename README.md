@@ -98,6 +98,12 @@ CRL files open with issuer and update timestamps — no more decoding DER by han
 
 ![CRL viewer](https://raw.githubusercontent.com/JuanTorchia/certificate-viewer-open-vscode/main/images/preview-crl-viewer.png)
 
+## Keystores
+
+PKCS#12 (`.p12`, `.pfx`), JKS and JCEKS keystores (`.jks`, `.jceks`, `.keystore`) open in the viewer with every certificate they hold and a list of their entries by alias. Private key and secret key entries are listed by alias only: CertView never decrypts, shows, or exports key bytes. The JKS/JCEKS reader is CertView's own and checks the store's integrity digest with the password; BKS and UBER keystores are not supported.
+
+Stores without a password open directly. Otherwise CertView asks for the password, and after a successful open offers to **remember** it. Remembered passwords are kept only in VS Code's secret storage (the operating system keychain), keyed by file, and only when you choose *Remember*. A remembered password that stops working is forgotten and you are asked again; **Forget saved password** in the viewer removes it.
+
 ## Supported formats
 
 | Extension | Format |
@@ -109,6 +115,7 @@ CRL files open with issuer and update timestamps — no more decoding DER by han
 | `.crl` | Certificate Revocation List |
 | `.csr` | Certificate Signing Request (PKCS#10) |
 | `.p12` `.pfx` | PKCS#12 keystore — password prompt if protected |
+| `.jks` `.jceks` `.keystore` | Java keystore (JKS or JCEKS, recognised by content; a `.keystore` that is PKCS#12 also opens) |
 | `.key` `.pub` | PEM or DER public keys and unencrypted private keys, plus encrypted private-key detection without decryption prompts |
 | `.jwk` | JSON Web Key public keys |
 

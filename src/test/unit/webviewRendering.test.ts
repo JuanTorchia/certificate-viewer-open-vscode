@@ -174,6 +174,36 @@ suite("webview rendering safety", () => {
     assert.ok(html.includes("&lt;img src=x onerror=alert('review')&gt;"), html);
   });
 
+  test("renders keystore entries as text and offers to forget a remembered password", () => {
+    const run = runWebview({
+      ...(certificateTabsPayload() as Record<string, unknown>),
+      keystore: {
+        type: "JKS",
+        passwordRemembered: true,
+        entries: [
+          { alias: "<img src=x onerror=alert('alias')>", kind: "private-key", certificates: 2 },
+          { alias: "root", kind: "trusted-certificate", certificates: 1 },
+        ],
+      },
+    });
+    const html = run.elements.get("keystore")!.innerHTML;
+
+    assertNoRawHostileMarkup(html);
+    assert.ok(html.includes("JKS keystore \u00b7 2 entries"), html);
+    assert.ok(html.includes("Private key entry (key not shown) \u00b7 2 certificates"), html);
+    assert.ok(html.includes('data-action="forgetPassword"'), html);
+  });
+
+  test("hides the forget action when the password was typed or empty", () => {
+    const run = runWebview({
+      ...(certificateTabsPayload() as Record<string, unknown>),
+      keystore: { type: "PKCS#12" },
+    });
+    const html = run.elements.get("keystore")!.innerHTML;
+    assert.ok(html.includes("PKCS#12 keystore"), html);
+    assert.ok(!html.includes("forgetPassword"), html);
+  });
+
   test("omits the reorder action when the chain order is fine", () => {
     const run = runWebview({
       ...(certificateTabsPayload() as Record<string, unknown>),

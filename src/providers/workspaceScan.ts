@@ -1,6 +1,6 @@
 export const DEFAULT_WORKSPACE_SCAN_MAX_FILES = 200;
 export const DEFAULT_WORKSPACE_EXCLUDE_GLOBS = ["**/node_modules/**"];
-export const SUPPORTED_WORKSPACE_FILE_GLOB = "**/*.{pem,cer,crt,der,p7b,p7c,p7,crl,csr,p12,pfx,key,pub,jwk}";
+export const SUPPORTED_WORKSPACE_FILE_GLOB = "**/*.{pem,cer,crt,der,p7b,p7c,p7,crl,csr,p12,pfx,jks,jceks,keystore,key,pub,jwk}";
 export const DEFAULT_WORKSPACE_AUTO_REFRESH = true;
 
 export interface RawWorkspaceScanSettings {

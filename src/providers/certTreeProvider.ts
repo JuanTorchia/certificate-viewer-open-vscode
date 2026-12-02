@@ -6,6 +6,7 @@ import { KeyInfo } from "../parsers/keyParser";
 import { LintWorkerClient } from "../parsers/lintWorkerClient";
 import { MAX_INPUT_BYTES } from "../parsers/limits";
 import { ParsedDocumentCache } from "../parsers/parsedDocumentCache";
+import { isKeystoreFile } from "../parsers/keystoreDocument";
 import { CertEditorProvider } from "./certEditorProvider";
 import { buildWorkspaceExcludeGlob, limitWorkspaceScanResults, normalizeWorkspaceScanSettings, shouldRefreshWorkspaceUri, SUPPORTED_WORKSPACE_FILE_GLOB } from "./workspaceScan";
 
@@ -158,11 +159,10 @@ export class CertTreeProvider implements vscode.TreeDataProvider<CertTreeItem> {
 
   private async getCertsFromFile(uri: vscode.Uri): Promise<CertTreeItem[]> {
     try {
-      const ext = path.extname(uri.fsPath).toLowerCase();
-      if (ext === ".p12" || ext === ".pfx") {
-        const item = new CertTreeItem("PKCS#12 keystore - open file to inspect", vscode.TreeItemCollapsibleState.None, "field");
+      if (isKeystoreFile(uri.fsPath)) {
+        const item = new CertTreeItem("Keystore - open file to inspect", vscode.TreeItemCollapsibleState.None, "field");
         item.iconPath = new vscode.ThemeIcon("key");
-        item.tooltip = "PKCS#12 files may require a password prompt, so CertView parses them in the editor view.";
+        item.tooltip = "Keystores may require a password prompt, so CertView parses them in the editor view.";
         return [item];
       }
 

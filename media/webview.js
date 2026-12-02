@@ -74,6 +74,8 @@
     'csr.publicKey': 'RFC 2986 §4.1: SubjectPublicKeyInfo included in the certification request.',
     'csr.signatureAlgorithm': 'RFC 2986 §4.1: algorithm used to sign the certification request.',
     'crl.info': 'RFC 5280 §5.1: certificate revocation list fields.',
+    'keystore': 'Entries of the keystore. Private and secret keys are listed by alias only; CertView never decrypts, shows or exports them.',
+    'keystore.entry': 'Keystore entry alias and type.',
     'crl.issuer': 'RFC 5280 §5.1.2.3: name of the entity that signed and issued the CRL.',
     'crl.thisUpdate': 'RFC 5280 §5.1.2.4: CRL issue date.',
     'crl.nextUpdate': 'RFC 5280 §5.1.2.5: date by which the next CRL will be issued.',
@@ -313,6 +315,30 @@
     render();
   }
 
+  // ── Keystore summary ───────────────────────────────────────────────────────
+
+  function renderKeystore(keystore) {
+    if (!keystore) return;
+    var kinds = { 'private-key': 'Private key entry (key not shown)', 'trusted-certificate': 'Trusted certificate', 'secret-key': 'Secret key entry (key not shown)' };
+    var entries = keystore.entries || [];
+    var rows = entries.map(function (entry) {
+      return row('keystore.entry', entry.alias, kinds[entry.kind] + (entry.certificates ? ' \u00b7 ' + entry.certificates + (entry.certificates === 1 ? ' certificate' : ' certificates') : ''));
+    }).join('');
+    var title = keystore.type + ' keystore' + (entries.length ? ' \u00b7 ' + entries.length + (entries.length === 1 ? ' entry' : ' entries') : '');
+    var forget = keystore.passwordRemembered
+      ? '<div class="row"><span class="lbl">Password</span><span class="val">Saved in VS Code secret storage<button class="copy-btn" data-action="forgetPassword">Forget saved password</button></span></div>'
+      : '';
+    setReviewedHtml('keystore', section('keystore', title, rows + forget));
+    var root = document.getElementById('keystore');
+    if (!root || root.dataset.actionsWired === 'true') return;
+    root.dataset.actionsWired = 'true';
+    root.addEventListener('click', function (event) {
+      var target = event.target;
+      var forgetButton = target && target.closest ? target.closest('[data-action="forgetPassword"]') : null;
+      if (forgetButton && root.contains(forgetButton)) vscode.postMessage({ command: 'forgetPassword' });
+    });
+  }
+
   // ── CSR view ────────────────────────────────────────────────────────────────
 
   function renderCsrs(csrs) {
@@ -448,7 +474,7 @@
   renderBundleReview(doc.bundleReview);
 
   switch (doc.type) {
-    case 'certificates': renderCerts(doc.certs, doc.warningDays); break;
+    case 'certificates': renderKeystore(doc.keystore); renderCerts(doc.certs, doc.warningDays); break;
     case 'bundle': renderBundle(doc); break;
     case 'csr': renderCsrs(doc.csrs); break;
     case 'crl': renderCrl(doc.crl); break;

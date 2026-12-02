@@ -140,7 +140,7 @@ suite("CertTreeProvider — getCertsFromFile", () => {
     assert.ok(children[0].label?.toString().includes("Revocation List"));
   });
 
-  test("PKCS#12 files return an informational item instead of a parse error", async () => {
+  test("Keystore files (PKCS#12) return an informational item instead of a parse error", async () => {
     const fileItem = new CertTreeItem(
       "keystore.p12",
       vscode.TreeItemCollapsibleState.Collapsed,
@@ -149,7 +149,7 @@ suite("CertTreeProvider — getCertsFromFile", () => {
     );
     const children = await provider.getChildren(fileItem);
     assert.strictEqual(children.length, 1);
-    assert.ok(children[0].label?.toString().includes("PKCS#12"));
+    assert.ok(children[0].label?.toString().includes("Keystore"));
     assert.ok(!children[0].label?.toString().toLowerCase().includes("failed"));
   });
 
