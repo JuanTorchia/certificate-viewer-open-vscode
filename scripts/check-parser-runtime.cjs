@@ -7,6 +7,8 @@ const forge = require("node-forge");
 const { parseCertificateFile } = require("../out/parsers/certParser");
 const { parseCsrFile } = require("../out/parsers/csrParser");
 const { parsePkcs12, Pkcs12PasswordError } = require("../out/parsers/pkcs12Parser");
+const { parseJavaKeystore, KeystorePasswordError } = require("../out/parsers/javaKeystoreParser");
+const { buildJavaKeystore } = require("../out/test/javaKeystoreFixtures");
 
 const fixtures = path.resolve(__dirname, "../out/test/fixtures/certs");
 const certificate = fs.readFileSync(path.join(fixtures, "self-signed.pem"), "utf8");
@@ -15,6 +17,10 @@ assert.equal(parseCertificateFile(certificate).length, 1);
 const pfx = fs.readFileSync(path.join(fixtures, "malformed/pkcs12/wrong-password.p12"));
 assert.equal(parsePkcs12(pfx, "correct-password").length, 1);
 assert.throws(() => parsePkcs12(pfx, "wrong-password"), Pkcs12PasswordError);
+
+const jks = buildJavaKeystore("JCEKS", "changeit", [{ kind: "secret-key", alias: "aes" }, { kind: "trusted-certificate", alias: "ca", cert: certificate }]);
+assert.equal(parseJavaKeystore(jks, "changeit").certificatePems.length, 1);
+assert.throws(() => parseJavaKeystore(jks, "wrong"), KeystorePasswordError);
 
 // Generate a disposable CSR in memory; never persist or print its private key.
 const keys = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 });
@@ -26,4 +32,4 @@ assert.equal(parseCsrFile(forge.pki.certificationRequestToPem(request))[0].subje
 
 assert.throws(() => parseCsrFile("-----BEGIN CERTIFICATE REQUEST-----\nAA==\n-----END CERTIFICATE-----"), /does not match BEGIN/);
 assert.throws(() => forge.pkcs12.generateKey("synthetic", forge.util.createBuffer("salt"), 3, 0, 32), /iteration count/);
-console.log(`Parser compatibility checks passed on ${process.version}: certificate, CSR, PFX and security rejection paths.`);
+console.log(`Parser compatibility checks passed on ${process.version}: certificate, CSR, PFX, JKS and security rejection paths.`);

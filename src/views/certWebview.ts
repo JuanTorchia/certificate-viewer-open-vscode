@@ -100,6 +100,7 @@ export function buildWebviewHtml(
 <body>
   <div id="__cv" data-payload="${escapeAttr(JSON.stringify(payload))}" style="display:none"></div>
   <div id="bundleReview"></div>
+  <div id="keystore"></div>
   <div id="app"></div>
   <script nonce="${nonce}" src="${scriptUri}"></script>
 </body>
@@ -119,7 +120,7 @@ function serializeBundleReview(review: BundleReview | undefined): Record<string,
 function buildPayload(doc: ParsedDocument, warningDays: number): Record<string, unknown> {
   switch (doc.type) {
     case "certificates":
-      return { type: "certificates", certs: doc.items.map(c => serializeCert(c, warningDays)), warningDays };
+      return { type: "certificates", certs: doc.items.map(c => serializeCert(c, warningDays)), warningDays, keystore: doc.keystore };
     case "bundle":
       return { type: "bundle", certs: doc.certificates.map(c => serializeCert(c, warningDays)), keys: doc.keys, warningDays };
     case "csr":

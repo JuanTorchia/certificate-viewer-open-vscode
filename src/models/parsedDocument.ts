@@ -2,9 +2,17 @@ import { CertificateInfo } from "./certificate";
 import { CsrInfo } from "../parsers/csrParser";
 import { KeyInfo } from "../parsers/keyParser";
 
+export interface KeystoreSummary {
+  type: "JKS" | "JCEKS" | "PKCS#12";
+  entries?: Array<{ alias: string; kind: "private-key" | "trusted-certificate" | "secret-key"; certificates: number }>;
+  /** Set by the editor when the password came from VS Code's secret storage. */
+  passwordRemembered?: boolean;
+}
+
 export interface CertificateDocument {
   type: "certificates";
   items: CertificateInfo[];
+  keystore?: KeystoreSummary;
 }
 
 export interface CsrDocument {

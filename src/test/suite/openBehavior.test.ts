@@ -12,6 +12,8 @@ import * as path from "path";
 import * as vscode from "vscode";
 import { parseCertificateFile } from "../../parsers/certParser";
 import { buildWebviewHtml } from "../../views/certWebview";
+import { keyFixtures } from "../bundleKeyFixtures";
+import { buildJavaKeystore } from "../javaKeystoreFixtures";
 
 const FIXTURES = path.resolve(__dirname, "../fixtures/certs");
 const uri = (f: string): vscode.Uri => vscode.Uri.file(path.join(FIXTURES, f));
@@ -63,6 +65,9 @@ function ensureTempOpenFixtures(): void {
       "",
     ].join("\n"));
   }
+  if (!fs.existsSync(path.join(tempRoot, "truststore.jks"))) {
+    fs.writeFileSync(path.join(tempRoot, "truststore.jks"), buildJavaKeystore("JKS", "", [{ kind: "trusted-certificate", alias: "root", cert: keyFixtures().root }]));
+  }
   if (!fs.existsSync(path.join(tempRoot, "key.jwk"))) {
     fs.writeFileSync(path.join(tempRoot, "key.jwk"), JSON.stringify({ kty: "RSA", n: "abc", e: "AQAB" }, null, 2));
   }
@@ -108,6 +113,11 @@ suite("Open behavior — user double-click simulation", () => {
       !isOpenAsText("test.crl"),
       ".crl opened in a text editor"
     );
+  });
+
+  test(".jks opens as certificate viewer, NOT as text", async () => {
+    await openTempAsUser("truststore.jks");
+    assert.ok(!isTempOpenAsText("truststore.jks"), ".jks opened in a text editor — check customEditors selector includes jks");
   });
 
   test(".key opens as text by default", async () => {
