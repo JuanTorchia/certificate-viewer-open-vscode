@@ -68,6 +68,9 @@ function ensureTempOpenFixtures(): void {
   if (!fs.existsSync(path.join(tempRoot, "truststore.jks"))) {
     fs.writeFileSync(path.join(tempRoot, "truststore.jks"), buildJavaKeystore("JKS", "", [{ kind: "trusted-certificate", alias: "root", cert: keyFixtures().root }]));
   }
+  if (!fs.existsSync(path.join(tempRoot, "certificate.txt"))) {
+    fs.writeFileSync(path.join(tempRoot, "certificate.txt"), `Server certificate:\n${fs.readFileSync(path.join(FIXTURES, "self-signed.pem"), "utf8")}`);
+  }
   if (!fs.existsSync(path.join(tempRoot, "key.jwk"))) {
     fs.writeFileSync(path.join(tempRoot, "key.jwk"), JSON.stringify({ kty: "RSA", n: "abc", e: "AQAB" }, null, 2));
   }
@@ -159,6 +162,38 @@ suite("Open behavior — explicit CertView command for key files", () => {
   test(".jwk opens in CertView when requested explicitly", async () => {
     await openTempWithCertViewCommand("key.jwk");
     assert.ok(!isTempOpenAsText("key.jwk"), ".jwk should open in CertView through the CertView command");
+  });
+});
+
+suite("Open behavior — opened by content", () => {
+  suiteSetup(() => {
+    ensureTempOpenFixtures();
+  });
+
+  teardown(async () => {
+    await vscode.commands.executeCommand("workbench.action.closeAllEditors");
+    await wait(200);
+  });
+
+  test("a certificate saved as .txt offers Open in CertView above its BEGIN line", async () => {
+    const document = await vscode.workspace.openTextDocument(tempUri("certificate.txt"));
+    const lenses = await vscode.commands.executeCommand<vscode.CodeLens[]>("vscode.executeCodeLensProvider", document.uri);
+    const lens = lenses.find(item => item.command?.command === "certview.openCertificate");
+    assert.ok(lens, "missing Open in CertView code lens");
+    assert.strictEqual(lens.range.start.line, 1);
+  });
+
+  test("private keys get no Open in CertView code lens", async () => {
+    const document = await vscode.workspace.openTextDocument(tempUri("private.key"));
+    const lenses = await vscode.commands.executeCommand<vscode.CodeLens[]>("vscode.executeCodeLensProvider", document.uri);
+    assert.ok(!lenses.some(item => item.command?.command === "certview.openCertificate"));
+  });
+
+  test("the code lens command opens the .txt in the viewer", async () => {
+    await openTempWithCertViewCommand("certificate.txt");
+    assert.ok(!isTempOpenAsText("certificate.txt"), ".txt certificate should open in CertView");
+    const tab = vscode.window.tabGroups.activeTabGroup.activeTab;
+    assert.ok(tab?.input instanceof vscode.TabInputCustom && tab.input.viewType === "certview.certEditor");
   });
 });
 

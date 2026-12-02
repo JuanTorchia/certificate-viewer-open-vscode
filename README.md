@@ -42,11 +42,19 @@ Double-click any certificate file and instantly see:
 - **Local format coverage** — X.509 certificates, chains, CSRs, CRLs, PKCS#7 bundles, PKCS#12/PFX keystores, and public/private key files
 - **Certificates explorer** — every certificate-related file in the workspace with a valid / expiring / expired status per certificate
 - **Problems panel** — lint findings show up as native VS Code diagnostics, also while you edit PEM text
+- **ASN.1 view** — *Show ASN.1 structure* on every certificate, CSR, and CRL, with OID names and decoded extension values
+- **Opened by content** — a certificate, CSR, or CRL saved as `.txt`, `.key`, or without an extension gets an *Open in CertView* code lens
 - **PEM syntax highlighting** — `BEGIN`/`END` boundaries and base64 bodies are colored when a `.pem` file is opened as text
 
 ## Expiry warnings at a glance
 
-Never get caught by a surprise certificate expiration. Files expiring within 30 days (configurable with `certview.warningDaysBeforeExpiry`) get a yellow warning banner; expired certificates show a red one.
+Never get caught by a surprise certificate expiration. Files expiring within 30 days (configurable with `certview.warningDaysBeforeExpiry`) get a yellow warning banner; expired certificates show a red one. Files with several certificates (chains, bundles, keystores) also get one banner for the whole file at the top: expired, then not yet valid, then expiring, then valid, with the earliest expiry date — so an expired intermediate in the third tab is not missed.
+
+## ASN.1 structure and files opened by content
+
+Every certificate, CSR, and CRL card has **Show ASN.1 structure**: the full DER tree, indented like `openssl asn1parse -i`, with OID names and the DER inside OCTET and BIT STRINGs (extension values, public keys) decoded in place. Very large structures are cut at 5,000 nodes.
+
+A certificate, PKCS#7 bundle, CSR, or CRL saved under another name (`.txt`, `.key`, `.log`, no extension) is recognised from its first 64 KiB: an **Open in CertView** code lens appears above its `BEGIN` line. Files that only hold private keys or ordinary text get nothing.
 
 ![Certificate details view](https://raw.githubusercontent.com/JuanTorchia/certificate-viewer-open-vscode/main/images/preview-cert-details.png)
 
