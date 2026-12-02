@@ -410,6 +410,29 @@
     renderKeys(data.keys, 'keyBundle');
   }
 
+  // ── Bundle review banner ─────────────────────────────────────────────────────
+
+  function renderBundleReview(review) {
+    if (!review || !review.findings || !review.findings.length) return;
+    var cls = review.findings.some(function (f) { return f.severity === 'error'; }) ? 'err'
+      : review.findings.some(function (f) { return f.severity === 'warning'; }) ? 'warn' : 'info';
+    setReviewedHtml('bundleReview', '<div class="banner bundle-review ' + cls + '" role="status"><div>PEM bundle review</div><ul>'
+      + review.findings.map(function (f) {
+        return '<li data-code="' + esc(f.code) + '" data-severity="' + esc(f.severity) + '"><strong>' + esc(f.severity.toUpperCase()) + '</strong>: ' + esc(f.message) + '</li>';
+      }).join('')
+      + '</ul>'
+      + (review.canReorder ? '<button class="copy-btn" data-action="reorderChain">Reorder chain (leaf \u2192 intermediates \u2192 root)</button>' : '')
+      + '</div>');
+    var root = document.getElementById('bundleReview');
+    if (!root || root.dataset.actionsWired === 'true') return;
+    root.dataset.actionsWired = 'true';
+    root.addEventListener('click', function (event) {
+      var target = event.target;
+      var reorder = target && target.closest ? target.closest('[data-action="reorderChain"]') : null;
+      if (reorder && root.contains(reorder)) vscode.postMessage({ command: 'reorderChain' });
+    });
+  }
+
   // ── Error view ───────────────────────────────────────────────────────────────
 
   function renderError(message, detail) {
@@ -421,6 +444,8 @@
   // ── Dispatch ─────────────────────────────────────────────────────────────────
 
   if (!doc) { renderError('No data received', ''); return; }
+
+  renderBundleReview(doc.bundleReview);
 
   switch (doc.type) {
     case 'certificates': renderCerts(doc.certs, doc.warningDays); break;
