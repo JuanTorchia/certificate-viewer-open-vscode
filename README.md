@@ -262,6 +262,11 @@ CertView is open to focused contributions in parsing, diagnostics, webview UX, t
 
 ## Release Notes
 
+### 0.8.0
+
+- Embedded certificates: hover and an *Inspect certificate* code lens on PEM blocks in any file and on `tls.crt`/`ca.crt`/`caBundle` values of Kubernetes Secrets and Helm values. Private keys are never decoded.
+- *CertView: Inspect Selection*: open the certificates in the selection or clipboard (PEM, headerless PEM, base64 DER, escaped `\n` strings, Secret values) without saving a file.
+
 ### 0.7.0
 
 - Java keystores: JKS and JCEKS files open with their certificates and an entry list; private and secret keys are never decrypted or shown. Keystore passwords can optionally be remembered in VS Code's secret storage.
