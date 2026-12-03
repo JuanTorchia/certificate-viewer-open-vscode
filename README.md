@@ -44,6 +44,7 @@ Double-click any certificate file and instantly see:
 - **Problems panel** — lint findings show up as native VS Code diagnostics, also while you edit PEM text
 - **ASN.1 view** — *Show ASN.1 structure* on every certificate, CSR, and CRL, with OID names and decoded extension values
 - **Opened by content** — a certificate, CSR, or CRL saved as `.txt`, `.key`, or without an extension gets an *Open in CertView* code lens
+- **Inspect Selection** — decode a certificate you selected or copied (PEM, PEM without headers, base64 DER, a Kubernetes `tls.crt` value, a JSON string with `\n`) without saving it to a file
 - **PEM syntax highlighting** — `BEGIN`/`END` boundaries and base64 bodies are colored when a `.pem` file is opened as text
 
 ## Expiry warnings at a glance
@@ -55,6 +56,16 @@ Never get caught by a surprise certificate expiration. Files expiring within 30 
 Every certificate, CSR, and CRL card has **Show ASN.1 structure**: the full DER tree, indented like `openssl asn1parse -i`, with OID names and the DER inside OCTET and BIT STRINGs (extension values, public keys) decoded in place. Very large structures are cut at 5,000 nodes.
 
 A certificate, PKCS#7 bundle, CSR, or CRL saved under another name (`.txt`, `.key`, `.log`, no extension) is recognised from its first 64 KiB: an **Open in CertView** code lens appears above its `BEGIN` line. Files that only hold private keys or ordinary text get nothing.
+
+## Inspect a selection or the clipboard
+
+**CertView: Inspect Selection** (Command Palette or editor context menu) opens the certificates in the selected text, or in the clipboard when nothing is selected, in the regular viewer. It understands:
+
+- PEM blocks anywhere in the text, also inside JSON, YAML or Java strings with escaped `\n`
+- PEM bodies without the `BEGIN`/`END` lines, and base64 or base64url DER on one or several lines
+- Base64 of PEM text, as in the `tls.crt` and `ca.crt` values of a Kubernetes `Secret`
+
+Only base64 that decodes to a well-formed DER X.509 certificate counts, so random base64 is never shown as a certificate. Private keys are never decoded: in a selected Secret, `tls.key` is skipped. The certificates open as a read-only in-memory document; nothing is written to disk. Input is capped at 5 MB and 100 certificates.
 
 ![Certificate details view](https://raw.githubusercontent.com/JuanTorchia/certificate-viewer-open-vscode/main/images/preview-cert-details.png)
 
