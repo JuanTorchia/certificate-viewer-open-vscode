@@ -5,6 +5,7 @@ All notable changes to CertView are documented here.
 ## Unreleased
 
 ### Added
+- Embedded certificates: hover (subject, issuer, validity, SANs, SHA-256) and an *Inspect certificate* code lens with name and expiry on PEM certificate blocks in any text file and on base64 `tls.crt`, `ca.crt` and `caBundle` values in Kubernetes Secrets (YAML/JSON) and Helm values. Only well-formed DER X.509 certificates are reported, private keys (`tls.key`) are never decoded, and documents over 5 MB are skipped. Setting: `certview.embeddedCertificates.enabled`.
 - *CertView: Inspect Selection*: opens the certificates in the selected text or the clipboard in the viewer, without a file. Accepts PEM blocks (also in strings with escaped `\n`), PEM bodies without `BEGIN`/`END`, base64/base64url DER and base64-encoded PEM such as a Kubernetes Secret's `tls.crt`. Only well-formed DER X.509 certificates are reported; private keys are never decoded.
 
 ## 0.7.0 - 2026-12-02

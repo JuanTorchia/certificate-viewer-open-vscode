@@ -6,6 +6,8 @@ const PEM_CERTIFICATE_RE = new RegExp(
   `-----BEGIN (?:X509 )?CERTIFICATE-----([\\s\\S]{0,${MAX_PEM_BLOCK_CHARS}}?)-----END (?:X509 )?CERTIFICATE-----`,
   "g"
 );
+/** `tls.crt`, `ca.crt` and `caBundle` values (Kubernetes Secrets, Helm values, webhook configs); never `tls.key`. */
+const SECRET_CERTIFICATE_VALUE_RE = /(["']?)(?:tls\.crt|ca\.crt|caBundle)\1\s*:\s*["']?([A-Za-z0-9+/]{200,}={0,2})/g;
 /** Shortest base64 worth trying: a minimal certificate is a few hundred bytes. */
 const MIN_BASE64_CHARS = 200;
 
@@ -70,6 +72,39 @@ export function base64ValueCertificates(value: string): Uint8Array[] {
   if (isX509Der(bytes)) return [bytes];
   const decodedText = Buffer.from(bytes).toString("utf8");
   return decodedText.includes("-----BEGIN") ? pemCertificates(decodedText) : [];
+}
+
+/** Certificates found at one place in a document: a PEM block or a base64 value. */
+export interface EmbeddedCertificates {
+  start: number;
+  end: number;
+  ders: Uint8Array[];
+}
+
+/**
+ * Where certificates sit in a text document: PEM CERTIFICATE blocks (also in strings with escaped `\n`)
+ * and base64 `tls.crt`/`ca.crt`/`caBundle` values. Only spans that decode to X.509 certificates are returned.
+ */
+export function findEmbeddedCertificates(text: string): EmbeddedCertificates[] {
+  if (text.length > MAX_INPUT_BYTES) return [];
+  const found: EmbeddedCertificates[] = [];
+  if (text.includes("CERTIFICATE-----")) {
+    for (const match of text.matchAll(PEM_CERTIFICATE_RE)) {
+      const ders = pemCertificates(match[0]);
+      if (ders.length > 0) found.push({ start: match.index, end: match.index + match[0].length, ders });
+      if (found.length >= MAX_CERTIFICATES) return found;
+    }
+  }
+  if (/tls\.crt|ca\.crt|caBundle/.test(text)) {
+    for (const match of text.matchAll(SECRET_CERTIFICATE_VALUE_RE)) {
+      const value = match[2];
+      const ders = base64ValueCertificates(value);
+      const end = match.index + match[0].length;
+      if (ders.length > 0) found.push({ start: end - value.length, end, ders });
+      if (found.length >= MAX_CERTIFICATES) break;
+    }
+  }
+  return found.sort((a, b) => a.start - b.start);
 }
 
 export function certificatesPem(ders: Uint8Array[]): string {

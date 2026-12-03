@@ -1,5 +1,6 @@
 import * as vscode from "vscode";
-import { certificatesPem, decodeCertificateText } from "../parsers/certificateText";
+import { certificatesPem, decodeCertificateText, isX509Der } from "../parsers/certificateText";
+import { MAX_CERTIFICATES } from "../parsers/limits";
 import { CertEditorProvider } from "./certEditorProvider";
 
 export const INSPECT_SCHEME = "certview-inspect";
@@ -71,7 +72,13 @@ export function registerInspectCommands(): vscode.Disposable {
   };
   return vscode.Disposable.from(
     vscode.workspace.registerFileSystemProvider(INSPECT_SCHEME, documents, { isCaseSensitive: true, isReadonly: true }),
-    vscode.commands.registerCommand("certview.inspectSelection", () => inspectSelection(open))
+    vscode.commands.registerCommand("certview.inspectSelection", () => inspectSelection(open)),
+    vscode.commands.registerCommand("certview.inspectCertificates", (base64Ders: unknown, name: unknown) => {
+      const ders = Array.isArray(base64Ders)
+        ? base64Ders.slice(0, MAX_CERTIFICATES).filter((der): der is string => typeof der === "string").map(der => new Uint8Array(Buffer.from(der, "base64"))).filter(isX509Der)
+        : [];
+      return ders.length > 0 ? open(ders, typeof name === "string" && name ? name : "certificate") : undefined;
+    })
   );
 }
 
