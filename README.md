@@ -44,6 +44,7 @@ Double-click any certificate file and instantly see:
 - **Problems panel** — lint findings show up as native VS Code diagnostics, also while you edit PEM text
 - **ASN.1 view** — *Show ASN.1 structure* on every certificate, CSR, and CRL, with OID names and decoded extension values
 - **Opened by content** — a certificate, CSR, or CRL saved as `.txt`, `.key`, or without an extension gets an *Open in CertView* code lens
+- **Embedded certificates** — hover and an *Inspect certificate* code lens on PEM blocks in any file and on `tls.crt`/`ca.crt` values of Kubernetes Secrets and Helm values
 - **Inspect Selection** — decode a certificate you selected or copied (PEM, PEM without headers, base64 DER, a Kubernetes `tls.crt` value, a JSON string with `\n`) without saving it to a file
 - **PEM syntax highlighting** — `BEGIN`/`END` boundaries and base64 bodies are colored when a `.pem` file is opened as text
 
@@ -56,6 +57,15 @@ Never get caught by a surprise certificate expiration. Files expiring within 30 
 Every certificate, CSR, and CRL card has **Show ASN.1 structure**: the full DER tree, indented like `openssl asn1parse -i`, with OID names and the DER inside OCTET and BIT STRINGs (extension values, public keys) decoded in place. Very large structures are cut at 5,000 nodes.
 
 A certificate, PKCS#7 bundle, CSR, or CRL saved under another name (`.txt`, `.key`, `.log`, no extension) is recognised from its first 64 KiB: an **Open in CertView** code lens appears above its `BEGIN` line. Files that only hold private keys or ordinary text get nothing.
+
+## Certificates inside YAML, JSON, and config files
+
+Certificates embedded in other files are recognised where they sit:
+
+- **PEM blocks** in any text file (YAML `|` blocks, `.env`, `.properties`, source code, JSON or Java strings with escaped `\n`)
+- **Base64 values** of `tls.crt`, `ca.crt` and `caBundle` keys — Kubernetes `Secret` manifests (YAML or JSON), Helm values, webhook configurations — whether they hold DER or base64-encoded PEM
+
+Hovering one shows the subject, issuer, validity (warning within `certview.warningDaysBeforeExpiry` days), SANs and SHA-256 fingerprint; an **Inspect certificate** code lens above it shows the name and expiry and opens it in the viewer as a read-only in-memory document. Only values that decode to a well-formed DER X.509 certificate count, so other base64 is ignored, and private keys are never decoded: `tls.key` gets nothing. Documents over 5 MB are skipped and at most 100 places per document are reported. Turn it off with `certview.embeddedCertificates.enabled`.
 
 ## Inspect a selection or the clipboard
 
@@ -222,6 +232,7 @@ CertView is open to focused contributions in parsing, diagnostics, webview UX, t
 | `certview.workspace.excludeGlobs` | `[]` | Extra VS Code glob patterns to skip during Certificates panel scans |
 | `certview.workspace.autoRefresh` | `true` | Automatically refresh the Certificates panel when supported files change |
 | `certview.bundleReview.enabled` | `true` | Review PEM bundles and same-named certificate/key pairs: private key match, chain order (with a reorder quick fix), and missing intermediate |
+| `certview.embeddedCertificates.enabled` | `true` | Hover and *Inspect certificate* code lens on certificates embedded in text files (PEM blocks, Secret `tls.crt`/`ca.crt` values) |
 | `certview.radar.scanOnStartup` | `true` | Run the Certificate Radar when VS Code starts and notify about expired or expiring certificates |
 | `certview.ratingPrompt.enabled` | `true` | Occasionally ask for a Marketplace rating after regular use (at most twice) |
 

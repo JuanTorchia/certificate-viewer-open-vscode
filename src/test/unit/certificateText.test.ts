@@ -1,7 +1,7 @@
 import * as assert from "assert";
 import * as crypto from "crypto";
 import * as forge from "node-forge";
-import { base64ValueCertificates, certificatesPem, decodeCertificateText, isX509Der } from "../../parsers/certificateText";
+import { base64ValueCertificates, certificatesPem, decodeCertificateText, findEmbeddedCertificates, isX509Der } from "../../parsers/certificateText";
 import { MAX_INPUT_BYTES } from "../../parsers/limits";
 import { keyFixtures } from "../bundleKeyFixtures";
 
@@ -88,5 +88,64 @@ suite("Certificates in text", function () {
 
   test("Text over the input limit is refused", () => {
     assert.throws(() => decodeCertificateText("A".repeat(MAX_INPUT_BYTES + 1)), /decodes at most/);
+  });
+});
+
+suite("Embedded certificates in documents", function () {
+  this.timeout(60_000);
+
+  test("Kubernetes Secret in YAML: tls.crt and ca.crt ranges, tls.key ignored", () => {
+    const { leaf, intermediate, root, leafKey } = keyFixtures();
+    const yaml = [
+      "apiVersion: v1",
+      "kind: Secret",
+      "type: kubernetes.io/tls",
+      "data:",
+      `  tls.crt: ${b64(leaf + intermediate)}`,
+      `  tls.key: ${b64(leafKey)}`,
+      `  ca.crt: ${b64(root)}`,
+      "",
+    ].join("\n");
+    const found = findEmbeddedCertificates(yaml);
+    assert.deepStrictEqual(found.map(item => item.ders.length), [2, 1]);
+    assert.strictEqual(yaml.slice(found[0].start, found[0].end), b64(leaf + intermediate));
+    assert.strictEqual(yaml.slice(found[1].start, found[1].end), b64(root));
+    assert.ok(found.every(item => !yaml.slice(item.start, item.end).includes(b64(leafKey))));
+  });
+
+  test("JSON Secret, Helm values with DER base64 and caBundle", () => {
+    const { leaf, root } = keyFixtures();
+    const json = JSON.stringify({ kind: "Secret", data: { "tls.crt": b64(leaf), "ca.crt": der(root).toString("base64") } }, undefined, 2);
+    assert.deepStrictEqual(findEmbeddedCertificates(json).map(item => item.ders.map(cn)), [["CN=keys.example.test"], ["CN=CertView Key Test Root CA"]]);
+    const values = `ingress:\n  tls:\n    tls.crt: "${der(leaf).toString("base64")}"\nwebhook:\n  caBundle: ${b64(root)}\n`;
+    assert.strictEqual(findEmbeddedCertificates(values).length, 2);
+  });
+
+  test("PEM blocks in any file, including escaped strings, with exact ranges", () => {
+    const { leaf, root, leafKey } = keyFixtures();
+    const text = `# config\ncert = """\n${leaf}"""\nkey = """\n${leafKey}"""\nca = ${JSON.stringify(root)}\n`;
+    const found = findEmbeddedCertificates(text);
+    assert.strictEqual(found.length, 2);
+    assert.ok(text.slice(found[0].start, found[0].end).startsWith("-----BEGIN CERTIFICATE-----"));
+    assert.ok(text.slice(found[0].start, found[0].end).endsWith("-----END CERTIFICATE-----"));
+    assert.deepStrictEqual(found[1].ders.map(cn), ["CN=CertView Key Test Root CA"]);
+  });
+
+  test("Base64 values that are not certificates are never reported", () => {
+    const { leafKey } = keyFixtures();
+    const yaml = `data:\n  tls.crt: ${crypto.randomBytes(900).toString("base64")}\n  ca.crt: ${b64(leafKey)}\n  other: ${b64(keyFixtures().leaf)}\n`;
+    assert.deepStrictEqual(findEmbeddedCertificates(yaml), []);
+    assert.deepStrictEqual(findEmbeddedCertificates("-----BEGIN CERTIFICATE-----\nnot base64\n-----END CERTIFICATE-----"), []);
+  });
+
+  test("A large YAML is scanned quickly and oversized text is skipped", () => {
+    const { leaf } = keyFixtures();
+    const filler = Array.from({ length: 40_000 }, (_, i) => `  key${i}: value-${i}-${"x".repeat(40)}`).join("\n");
+    const yaml = `${filler}\ndata:\n  tls.crt: ${b64(leaf)}\n${filler}\n`;
+    assert.ok(yaml.length > 3 * 1024 * 1024);
+    const started = Date.now();
+    assert.strictEqual(findEmbeddedCertificates(yaml).length, 1);
+    assert.ok(Date.now() - started < 1_000, `took ${Date.now() - started}ms`);
+    assert.deepStrictEqual(findEmbeddedCertificates(`${"#".repeat(MAX_INPUT_BYTES)}\n${leaf}`), []);
   });
 });

@@ -42,3 +42,44 @@ suite("CertView: Inspect Selection", () => {
     assert.strictEqual(await vscode.commands.executeCommand("certview.inspectSelection"), undefined);
   });
 });
+
+suite("CertView: embedded certificates", () => {
+  teardown(() => vscode.commands.executeCommand("workbench.action.closeAllEditors"));
+
+  async function secretDocument(): Promise<{ document: vscode.TextDocument }> {
+    const { leaf, intermediate, root, leafKey } = keyFixtures();
+    const content = `apiVersion: v1\nkind: Secret\ndata:\n  tls.crt: ${b64(leaf + intermediate)}\n  tls.key: ${b64(leafKey)}\n  ca.crt: ${b64(root)}\n`;
+    const document = await vscode.workspace.openTextDocument({ language: "yaml", content });
+    await vscode.window.showTextDocument(document);
+    return { document };
+  }
+
+  test("Code lens on tls.crt and ca.crt, none on tls.key, and it opens the viewer", async () => {
+    const { document } = await secretDocument();
+    const lenses = (await vscode.commands.executeCommand<vscode.CodeLens[]>("vscode.executeCodeLensProvider", document.uri))
+      .filter(lens => lens.command?.command === "certview.inspectCertificates");
+    assert.deepStrictEqual(lenses.map(lens => lens.range.start.line), [3, 5]);
+    assert.match(lenses[0].command!.title, /Inspect 2 certificates: keys\.example\.test/);
+    assert.match(lenses[1].command!.title, /Inspect certificate: CertView Key Test Root CA/);
+    await vscode.commands.executeCommand(lenses[0].command!.command, ...lenses[0].command!.arguments!);
+    const pem = await inspectedPem();
+    assert.strictEqual((pem.match(/BEGIN CERTIFICATE/g) ?? []).length, 2);
+  });
+
+  test("Hover shows subject, expiry and fingerprint; nothing on tls.key", async () => {
+    const { document } = await secretDocument();
+    const hovers = await vscode.commands.executeCommand<vscode.Hover[]>("vscode.executeHoverProvider", document.uri, new vscode.Position(3, 30));
+    const text = hovers.flatMap(hover => hover.contents.map(content => (typeof content === "string" ? content : content.value))).join("\n");
+    assert.match(text, /keys\.example\.test/);
+    assert.match(text, /SHA-256/);
+    assert.match(text, /command:certview\.inspectCertificates/);
+    const onKey = await vscode.commands.executeCommand<vscode.Hover[]>("vscode.executeHoverProvider", document.uri, new vscode.Position(4, 30));
+    assert.ok(!onKey.some(hover => hover.contents.some(content => (typeof content === "string" ? content : content.value).includes("SHA-256"))));
+  });
+
+  test("The inspect command ignores anything that is not a certificate", async () => {
+    await vscode.commands.executeCommand("workbench.action.closeAllEditors");
+    const result = await vscode.commands.executeCommand("certview.inspectCertificates", [b64(keyFixtures().leafKey), 42], "x");
+    assert.strictEqual(result, undefined);
+  });
+});
