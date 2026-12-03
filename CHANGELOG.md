@@ -4,6 +4,11 @@ All notable changes to CertView are documented here.
 
 ## Unreleased
 
+## 0.8.1 - 2026-12-03
+
+### Changed
+- README: GMM Hub links carry campaign parameters, and one line links to working with GMM. No changes to the extension's behavior, permissions or telemetry.
+
 ## 0.8.0 - 2026-12-03
 
 ### Added

@@ -15,7 +15,9 @@ Think of it as `openssl x509 -text -noout`, `openssl req -text` and `openssl crl
 
 It works offline, does not include telemetry, and does not send certificate, key, or PKI material outside your machine. No external tools, OpenSSL install, account, or network access required.
 
-Built and maintained by [Juan Torchia](https://github.com/JuanTorchia) as part of [GMM Software Solutions](https://gmmhub.net/). See the [CertView product page](https://gmmhub.net/products/certview-vscode) for architecture, support boundaries, source, and release links.
+Built and maintained by [Juan Torchia](https://github.com/JuanTorchia) as part of [GMM Software Solutions](https://gmmhub.net/?utm_source=extension-readme&utm_medium=listing&utm_campaign=listing-links-202611&utm_content=certview-vscode-product). See the [CertView product page](https://gmmhub.net/products/certview-vscode?utm_source=extension-readme&utm_medium=listing&utm_campaign=listing-links-202611&utm_content=certview-vscode-product) for architecture, support boundaries, source, and release links.
+
+Need help with this in your team's workflow? See [how to work with GMM](https://gmmhub.net/work-with-gmm?utm_source=extension-readme&utm_medium=listing&utm_campaign=listing-links-202611&utm_content=certview-vscode-work).
 
 ![Expiry warning banner](https://raw.githubusercontent.com/JuanTorchia/certificate-viewer-open-vscode/main/images/preview-expiry-warning.png)
 
@@ -261,6 +263,10 @@ CertView is open to focused contributions in parsing, diagnostics, webview UX, t
 **Rate / report issues** — if CertView helps you, [leave a review on the Marketplace](https://marketplace.visualstudio.com/items?itemName=gmm.certview&ssr=false#review-details); bugs and gaps go to [GitHub issues](https://github.com/JuanTorchia/certificate-viewer-open-vscode/issues).
 
 ## Release Notes
+
+### 0.8.1
+
+- Listing only: GMM Hub links carry campaign parameters and one line links to working with GMM. No changes to behavior, permissions or telemetry.
 
 ### 0.8.0
 
