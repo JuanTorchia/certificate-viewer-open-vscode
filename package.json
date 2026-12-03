@@ -93,6 +93,10 @@
       {
         "command": "certview.compareCertificates",
         "title": "CertView: Compare Certificates..."
+      },
+      {
+        "command": "certview.inspectSelection",
+        "title": "CertView: Inspect Selection"
       }
     ],
     "customEditors": [
@@ -211,6 +215,11 @@
         {
           "command": "certview.openCertificate",
           "when": "resourceExtname =~ /\\.(pem|cer|crt|der|crl|p7b|p7c|p7|csr|p12|pfx|jks|jceks|keystore|key|pub|jwk)$/",
+          "group": "certview"
+        },
+        {
+          "command": "certview.inspectSelection",
+          "when": "editorHasSelection",
           "group": "certview"
         }
       ]

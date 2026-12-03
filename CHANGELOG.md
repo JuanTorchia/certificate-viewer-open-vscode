@@ -4,6 +4,9 @@ All notable changes to CertView are documented here.
 
 ## Unreleased
 
+### Added
+- *CertView: Inspect Selection*: opens the certificates in the selected text or the clipboard in the viewer, without a file. Accepts PEM blocks (also in strings with escaped `\n`), PEM bodies without `BEGIN`/`END`, base64/base64url DER and base64-encoded PEM such as a Kubernetes Secret's `tls.crt`. Only well-formed DER X.509 certificates are reported; private keys are never decoded.
+
 ## 0.7.0 - 2026-12-02
 
 ### Added
