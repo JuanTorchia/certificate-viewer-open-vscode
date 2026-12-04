@@ -24,7 +24,7 @@ Useful reports include:
 
 CertView:
 
-- Works offline.
+- Works offline. The one exception is *Fetch Certificate Chain from Host*, which opens a TLS connection only to the host the user enters and sends nothing beyond the TLS handshake.
 - Does not establish certificate trust.
 - Does not perform full RFC 5280 path validation.
 - Does not check revocation status.

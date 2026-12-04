@@ -48,6 +48,7 @@ Double-click any certificate file and instantly see:
 - **Opened by content** — a certificate, CSR, or CRL saved as `.txt`, `.key`, or without an extension gets an *Open in CertView* code lens
 - **Embedded certificates** — hover and an *Inspect certificate* code lens on PEM blocks in any file and on `tls.crt`/`ca.crt` values of Kubernetes Secrets and Helm values
 - **Inspect Selection** — decode a certificate you selected or copied (PEM, PEM without headers, base64 DER, a Kubernetes `tls.crt` value, a JSON string with `\n`) without saving it to a file
+- **Fetch Certificate Chain from Host** — connect to `host[:port]`, see the chain the server sends, whether it is trusted and matches the name, and save it as a PEM bundle
 - **PEM syntax highlighting** — `BEGIN`/`END` boundaries and base64 bodies are colored when a `.pem` file is opened as text
 
 ## Expiry warnings at a glance
@@ -80,6 +81,18 @@ Hovering one shows the subject, issuer, validity (warning within `certview.warni
 Only base64 that decodes to a well-formed DER X.509 certificate counts, so random base64 is never shown as a certificate. Private keys are never decoded: in a selected Secret, `tls.key` is skipped. The certificates open as a read-only in-memory document; nothing is written to disk. Input is capped at 5 MB and 100 certificates.
 
 ![Certificate details view](https://raw.githubusercontent.com/JuanTorchia/certificate-viewer-open-vscode/main/images/preview-cert-details.png)
+
+## Fetch a certificate chain from a host
+
+**CertView: Fetch Certificate Chain from Host...** asks for `host[:port]` (the port defaults to 443; `[::1]:8443` and `https://` URLs work too) and an optional server name (SNI) to send and check, then connects with TLS and opens the chain in the viewer as a read-only in-memory document. A banner shows:
+
+- whether the chain validates against the CA store VS Code's Node runtime uses (Node's bundled roots, plus the operating system's certificates when VS Code's `http.systemCertificates` setting adds them), with the OpenSSL reason when it does not, for example `UNABLE_TO_GET_ISSUER_CERT_LOCALLY` when the server omits the intermediate
+- whether the leaf certificate matches the server name (SANs, or the address for IP hosts)
+- the TLS version and cipher, and a **Save as PEM bundle** button (also *CertView: Save as PEM Bundle...* in the Command Palette)
+
+The chain summary shows the order leaf → root, validity and days to expiry for each certificate, and the PEM bundle review findings apply as for files. Untrusted chains and name mismatches are reported, not refused, so broken servers can be inspected; nothing is sent to the server beyond the TLS handshake. Errors are explicit: DNS failure, connection refused, a 10-second timeout, and ports that do not speak TLS.
+
+Limits: the chain is the one Node reports, ordered by issuer; when the root is in the trust store, Node appends it even if the server did not send it. STARTTLS (SMTP, IMAP, LDAP, Postgres) is not supported, and the connection is direct: the `http.proxy` setting and proxy environment variables are not used, so behind a proxy that blocks direct connections the fetch fails.
 
 ## Certificate chains
 
@@ -242,7 +255,7 @@ CertView is open to focused contributions in parsing, diagnostics, webview UX, t
 
 - VS Code 1.85 or later
 - Maintainer guidance for VS Code and Node baseline changes is documented in [CONTRIBUTING.md](CONTRIBUTING.md#compatibility-policy)
-- Works fully offline — no network access, no telemetry
+- Works offline, no telemetry. The only network access is *Fetch Certificate Chain from Host*, which you start, and it connects directly (no proxy) to the host you enter
 - Files larger than 5 MiB are refused before parsing to protect the VS Code extension host from unbounded certificate, PKCS#7, or PKCS#12 processing
 
 ## Security and validation notes
@@ -263,6 +276,10 @@ CertView is open to focused contributions in parsing, diagnostics, webview UX, t
 **Rate / report issues** — if CertView helps you, [leave a review on the Marketplace](https://marketplace.visualstudio.com/items?itemName=gmm.certview&ssr=false#review-details); bugs and gaps go to [GitHub issues](https://github.com/JuanTorchia/certificate-viewer-open-vscode/issues).
 
 ## Release Notes
+
+### 0.9.0
+
+- *CertView: Fetch Certificate Chain from Host...*: connect to `host[:port]` with an optional SNI name, open the served chain read-only with trust, name match, expiry and bundle review results, and save it as a PEM bundle. The only network feature; it connects only when you run it, directly and without a proxy.
 
 ### 0.8.1
 

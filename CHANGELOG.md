@@ -4,6 +4,14 @@ All notable changes to CertView are documented here.
 
 ## Unreleased
 
+## 0.9.0 - 2026-12-04
+
+### Added
+- *CertView: Fetch Certificate Chain from Host...*: asks for `host[:port]` (default port 443, IPv6 and URLs accepted) and an optional SNI name, connects with TLS and opens the peer chain in the viewer as a read-only in-memory document, leaf to root with the self-referencing root deduplicated. A banner reports whether the chain validates against the Node/system CA store (with the OpenSSL reason when not) and whether the leaf matches the name; untrusted chains and mismatches are reported rather than refused. The chain summary, validity, days to expiry and PEM bundle review findings apply as for files. *Save as PEM bundle* (banner button and *CertView: Save as PEM Bundle...*) writes the chain to a file. DNS failures, refused connections, a 10-second timeout and non-TLS ports produce explicit errors; the fetch can be cancelled.
+
+### Notes
+- This is CertView's only network feature and it runs only on request. It connects directly: `http.proxy` and proxy environment variables are not used, and STARTTLS is not supported.
+
 ## 0.8.1 - 2026-12-03
 
 ### Changed

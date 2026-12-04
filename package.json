@@ -2,7 +2,7 @@
   "name": "certview",
   "displayName": "CertView: X.509 Certificate Inspector",
   "description": "Inspect X.509 certificates, PEM, DER, CSR, CRL, PKCS#7, PKCS#12/PFX, JKS/JCEKS keystores, JWK, and key files locally in VS Code: expiry, SANs, fingerprints, chains, and lint checks. Offline, with no telemetry.",
-  "version": "0.8.1",
+  "version": "0.9.0",
   "publisher": "gmm",
   "license": "MIT",
   "packageManager": "pnpm@9.15.9",
@@ -101,6 +101,14 @@
       {
         "command": "certview.inspectCertificates",
         "title": "CertView: Inspect Certificate"
+      },
+      {
+        "command": "certview.fetchChain",
+        "title": "CertView: Fetch Certificate Chain from Host..."
+      },
+      {
+        "command": "certview.saveAsPemBundle",
+        "title": "CertView: Save as PEM Bundle..."
       }
     ],
     "customEditors": [
@@ -231,6 +239,10 @@
         {
           "command": "certview.inspectCertificates",
           "when": "false"
+        },
+        {
+          "command": "certview.saveAsPemBundle",
+          "when": "activeCustomEditorId == certview.certEditor && resourceScheme == certview-inspect"
         }
       ]
     },

@@ -1,78 +1,26 @@
+import * as net from "net";
 import * as vscode from "vscode";
 import { certificatesPem, decodeCertificateText, isX509Der } from "../parsers/certificateText";
 import { MAX_CERTIFICATES } from "../parsers/limits";
 import { CertEditorProvider } from "./certEditorProvider";
-
-export const INSPECT_SCHEME = "certview-inspect";
-const MAX_KEPT_DOCUMENTS = 50;
-
-/**
- * Read-only in-memory PEM files, so certificates found in text open in the regular viewer
- * without writing anything to disk. They only ever hold CERTIFICATE blocks.
- */
-class InspectedCertificates implements vscode.FileSystemProvider {
-  private readonly files = new Map<string, { data: Uint8Array; mtime: number }>();
-  private next = 0;
-  private readonly changes = new vscode.EventEmitter<vscode.FileChangeEvent[]>();
-  readonly onDidChangeFile = this.changes.event;
-
-  add(name: string, pem: string): vscode.Uri {
-    const uri = vscode.Uri.from({ scheme: INSPECT_SCHEME, path: `/${++this.next}/${name}.pem` });
-    this.files.set(uri.path, { data: Buffer.from(pem, "utf8"), mtime: Date.now() });
-    if (this.files.size > MAX_KEPT_DOCUMENTS) this.files.delete(this.files.keys().next().value!);
-    return uri;
-  }
-
-  stat(uri: vscode.Uri): vscode.FileStat {
-    const file = this.lookup(uri);
-    return { type: vscode.FileType.File, ctime: file.mtime, mtime: file.mtime, size: file.data.length };
-  }
-
-  readFile(uri: vscode.Uri): Uint8Array {
-    return this.lookup(uri).data;
-  }
-
-  watch(): vscode.Disposable {
-    return new vscode.Disposable(() => undefined);
-  }
-
-  readDirectory(): [string, vscode.FileType][] {
-    return [];
-  }
-
-  createDirectory(): void {
-    throw vscode.FileSystemError.NoPermissions();
-  }
-
-  writeFile(): void {
-    throw vscode.FileSystemError.NoPermissions();
-  }
-
-  delete(): void {
-    throw vscode.FileSystemError.NoPermissions();
-  }
-
-  rename(): void {
-    throw vscode.FileSystemError.NoPermissions();
-  }
-
-  private lookup(uri: vscode.Uri): { data: Uint8Array; mtime: number } {
-    const file = this.files.get(uri.path);
-    if (!file) throw vscode.FileSystemError.FileNotFound(uri);
-    return file;
-  }
-}
+import { INSPECT_SCHEME, inspectedCertificates, saveInspectedAsPem } from "./inspectedDocuments";
+import { ChainConnection, fetchCertificateChain, HostTarget, parseHostTarget } from "../tools/hostChain";
 
 export function registerInspectCommands(): vscode.Disposable {
-  const documents = new InspectedCertificates();
-  const open = async (ders: Uint8Array[], name: string): Promise<vscode.Uri> => {
-    const uri = documents.add(name.replace(/[^A-Za-z0-9._-]+/g, "-"), certificatesPem(ders));
+  const documents = inspectedCertificates;
+  const open = async (ders: Uint8Array[], name: string, connection?: ChainConnection): Promise<vscode.Uri> => {
+    const uri = documents.add(name.replace(/[^A-Za-z0-9._-]+/g, "-"), certificatesPem(ders), connection);
     await vscode.commands.executeCommand("vscode.openWith", uri, CertEditorProvider.viewType);
     return uri;
   };
   return vscode.Disposable.from(
     vscode.workspace.registerFileSystemProvider(INSPECT_SCHEME, documents, { isCaseSensitive: true, isReadonly: true }),
     vscode.commands.registerCommand("certview.inspectSelection", () => inspectSelection(open)),
+    vscode.commands.registerCommand("certview.fetchChain", (target?: unknown, servername?: unknown) => fetchChain(open, target, servername)),
+    vscode.commands.registerCommand("certview.saveAsPemBundle", (uri?: vscode.Uri, target?: vscode.Uri) => {
+      const source = uri ?? activeInspectedUri();
+      return source ? saveInspectedAsPem(source, target) : undefined;
+    }),
     vscode.commands.registerCommand("certview.inspectCertificates", (base64Ders: unknown, name: unknown) => {
       const ders = Array.isArray(base64Ders)
         ? base64Ders.slice(0, MAX_CERTIFICATES).filter((der): der is string => typeof der === "string").map(der => new Uint8Array(Buffer.from(der, "base64"))).filter(isX509Der)
@@ -82,7 +30,7 @@ export function registerInspectCommands(): vscode.Disposable {
   );
 }
 
-async function inspectSelection(open: (ders: Uint8Array[], name: string) => Promise<vscode.Uri>): Promise<vscode.Uri | undefined> {
+async function inspectSelection(open: OpenInspected): Promise<vscode.Uri | undefined> {
   const editor = vscode.window.activeTextEditor;
   const selected = editor ? editor.selections.map(selection => editor.document.getText(selection)).join("\n").trim() : "";
   const source = selected ? "selection" : "clipboard";
@@ -95,7 +43,7 @@ async function inspectSelection(open: (ders: Uint8Array[], name: string) => Prom
   try {
     ders = decodeCertificateText(text);
   } catch (error) {
-    vscode.window.showErrorMessage(`CertView: ${error instanceof Error ? error.message : String(error)}`);
+    vscode.window.showErrorMessage(`CertView: ${errorMessage(error)}`);
     return undefined;
   }
   if (ders.length === 0) {
@@ -103,4 +51,71 @@ async function inspectSelection(open: (ders: Uint8Array[], name: string) => Prom
     return undefined;
   }
   return open(ders, source);
+}
+
+type OpenInspected = (ders: Uint8Array[], name: string, connection?: ChainConnection) => Promise<vscode.Uri>;
+
+/** Prompts for host[:port] and SNI name unless a target is passed (programmatic use). */
+async function fetchChain(open: OpenInspected, target?: unknown, servername?: unknown): Promise<vscode.Uri | undefined> {
+  let host: HostTarget;
+  let sni: string | undefined;
+  if (typeof target === "string") {
+    try {
+      host = parseHostTarget(target);
+    } catch (error) {
+      vscode.window.showErrorMessage(`CertView: ${errorMessage(error)}`);
+      return undefined;
+    }
+    sni = typeof servername === "string" ? servername : undefined;
+  } else {
+    const input = await vscode.window.showInputBox({
+      title: "Fetch Certificate Chain from Host (1/2)",
+      prompt: "Host and optional port; the port defaults to 443.",
+      placeHolder: "example.com or example.com:8443",
+      ignoreFocusOut: true,
+      validateInput: value => {
+        try {
+          parseHostTarget(value);
+          return undefined;
+        } catch (error) {
+          return errorMessage(error);
+        }
+      },
+    });
+    if (input === undefined) return undefined;
+    host = parseHostTarget(input);
+    const name = await vscode.window.showInputBox({
+      title: "Fetch Certificate Chain from Host (2/2)",
+      prompt: "Server name (SNI) to send and check against the certificate. Leave empty to use the host.",
+      value: net.isIP(host.host) ? "" : host.host,
+      ignoreFocusOut: true,
+    });
+    if (name === undefined) return undefined;
+    sni = name;
+  }
+
+  const label = `${net.isIPv6(host.host) ? `[${host.host}]` : host.host}:${host.port}`;
+  try {
+    const { ders, ...result } = await vscode.window.withProgress(
+      { location: vscode.ProgressLocation.Notification, title: `CertView: Fetching the certificate chain from ${label}...`, cancellable: true },
+      (_progress, token) => {
+        const controller = new AbortController();
+        token.onCancellationRequested(() => controller.abort());
+        return fetchCertificateChain({ ...host, servername: sni, signal: controller.signal });
+      }
+    );
+    return await open(ders.slice(0, MAX_CERTIFICATES), `${host.host}-${host.port}`, { ...result, ...host, fetchedAt: new Date().toISOString() });
+  } catch (error) {
+    vscode.window.showErrorMessage(`CertView: ${errorMessage(error)}`);
+    return undefined;
+  }
+}
+
+function activeInspectedUri(): vscode.Uri | undefined {
+  const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input;
+  return input instanceof vscode.TabInputCustom && input.uri.scheme === INSPECT_SCHEME ? input.uri : undefined;
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
