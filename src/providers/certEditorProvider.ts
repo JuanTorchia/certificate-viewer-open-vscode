@@ -13,6 +13,7 @@ import { SuccessfulViewListener } from "./ratingPromptController";
 import { reviewPemBundle } from "../parsers/bundleReview";
 import { reviewBundleFile } from "./bundleReview";
 import { buildAsn1Tree, derForAsn1View } from "../parsers/asn1Tree";
+import { INSPECT_SCHEME, inspectedCertificates, saveInspectedAsPem } from "./inspectedDocuments";
 
 export class CertEditorProvider implements vscode.CustomReadonlyEditorProvider {
   public static readonly viewType = "certview.certEditor";
@@ -80,8 +81,9 @@ export class CertEditorProvider implements vscode.CustomReadonlyEditorProvider {
 
     let parsed: ParsedDocument;
     let review: Awaited<ReturnType<typeof reviewBundleFile>> | undefined;
+    const connection = inspectedCertificates.connection(document.uri);
     const show = (): void => {
-      webviewPanel.webview.html = buildWebviewHtml(webviewPanel.webview, this.context.extensionUri, parsed, warningDays, review);
+      webviewPanel.webview.html = buildWebviewHtml(webviewPanel.webview, this.context.extensionUri, parsed, warningDays, review, connection);
     };
     const render = async (): Promise<ParsedDocument> => {
       try {
@@ -94,6 +96,8 @@ export class CertEditorProvider implements vscode.CustomReadonlyEditorProvider {
         };
       }
       review = parsed.type === "error" ? undefined : await reviewBundleFile(document.uri);
+      // Inspected documents are read-only, so there is nothing to reorder in place.
+      if (review && document.uri.scheme === INSPECT_SCHEME) review = { findings: review.findings };
       this.diagnosticsProvider?.setParsedDiagnostics(document.uri, parsed, review);
       show();
       return parsed;
@@ -116,6 +120,9 @@ export class CertEditorProvider implements vscode.CustomReadonlyEditorProvider {
           break;
         case "reorderChain":
           if (await this.reorderChain(document.uri)) await render();
+          break;
+        case "saveBundle":
+          if (document.uri.scheme === INSPECT_SCHEME) await saveInspectedAsPem(document.uri);
           break;
         case "forgetPassword":
           await this.context.secrets.delete(keystoreVaultKey(document.uri.toString()));

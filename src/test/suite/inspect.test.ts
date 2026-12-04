@@ -1,4 +1,9 @@
 import * as assert from "assert";
+import * as fs from "fs";
+import * as net from "net";
+import * as os from "os";
+import * as path from "path";
+import * as tls from "tls";
 import * as vscode from "vscode";
 import { keyFixtures } from "../bundleKeyFixtures";
 
@@ -81,5 +86,42 @@ suite("CertView: embedded certificates", () => {
     await vscode.commands.executeCommand("workbench.action.closeAllEditors");
     const result = await vscode.commands.executeCommand("certview.inspectCertificates", [b64(keyFixtures().leafKey), 42], "x");
     assert.strictEqual(result, undefined);
+  });
+});
+
+suite("CertView: Fetch Certificate Chain from Host", () => {
+  let server: tls.Server;
+  let port: number;
+
+  suiteSetup(async () => {
+    const { leaf, intermediate, leafKey } = keyFixtures();
+    server = tls.createServer({ key: leafKey, cert: leaf + intermediate }, socket => socket.end());
+    await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+    port = (server.address() as net.AddressInfo).port;
+  });
+
+  suiteTeardown(() => server.close());
+  teardown(() => vscode.commands.executeCommand("workbench.action.closeAllEditors"));
+
+  test("Opens the served chain read-only and saves it as a PEM bundle", async () => {
+    const uri = await vscode.commands.executeCommand<vscode.Uri>("certview.fetchChain", `127.0.0.1:${port}`, "keys.example.test");
+    assert.ok(uri);
+    assert.match(uri.path, /127\.0\.0\.1-\d+\.pem$/);
+    const pem = await inspectedPem();
+    assert.strictEqual((pem.match(/BEGIN CERTIFICATE/g) ?? []).length, 2);
+    await assert.rejects(Promise.resolve(vscode.workspace.fs.writeFile(uri, Buffer.from("x"))));
+
+    const target = vscode.Uri.file(path.join(fs.mkdtempSync(path.join(os.tmpdir(), "certview-fetch-")), "chain.pem"));
+    const saved = await vscode.commands.executeCommand<vscode.Uri>("certview.saveAsPemBundle", uri, target);
+    assert.strictEqual(saved?.fsPath, target.fsPath);
+    assert.strictEqual(fs.readFileSync(target.fsPath, "utf8"), pem);
+  });
+
+  test("A refused connection opens nothing", async () => {
+    const closed = net.createServer();
+    await new Promise<void>(resolve => closed.listen(0, "127.0.0.1", resolve));
+    const closedPort = (closed.address() as net.AddressInfo).port;
+    await new Promise(resolve => closed.close(resolve));
+    assert.strictEqual(await vscode.commands.executeCommand("certview.fetchChain", `127.0.0.1:${closedPort}`), undefined);
   });
 });

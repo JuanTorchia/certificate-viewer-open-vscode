@@ -5,19 +5,21 @@ import { CertificateInfo, getCertificateStatus, summarizeValidity } from "../mod
 import { CsrInfo } from "../parsers/csrParser";
 import { describeValidity, formatDate, formatRelativeExpiry, getCertDisplayName } from "../utils/formatters";
 import { BundleReview } from "../parsers/bundleReview";
+import { ChainConnection } from "../tools/hostChain";
 
 export function buildWebviewHtml(
   webview: vscode.Webview,
   extensionUri: vscode.Uri,
   doc: ParsedDocument,
   warningDays: number,
-  review?: BundleReview
+  review?: BundleReview,
+  connection?: ChainConnection
 ): string {
   const scriptUri = webview.asWebviewUri(
     vscode.Uri.joinPath(extensionUri, "media", "webview.js")
   );
   const nonce = getNonce();
-  const payload = { ...buildPayload(doc, warningDays), bundleReview: serializeBundleReview(review) };
+  const payload = { ...buildPayload(doc, warningDays), bundleReview: serializeBundleReview(review), connection: serializeConnection(connection) };
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -46,6 +48,8 @@ export function buildWebviewHtml(
           font-family:var(--vscode-editor-font-family,ui-monospace,SFMono-Regular,Consolas,monospace);font-size:.85em;white-space:pre}
     .bundle-review ul{margin:6px 0 0 18px;font-weight:400}
     .bundle-review .copy-btn{margin:8px 0 0}
+    .connection ul{margin:6px 0 0 18px;font-weight:400}
+    .connection .copy-btn{margin:8px 0 0}
     .chain-summary{border:1px solid var(--vscode-panel-border,#3c3c3c);border-radius:6px;margin-bottom:12px;overflow:hidden}
     .chain-head{display:flex;justify-content:space-between;gap:12px;align-items:start;padding:10px 12px;
                 background:var(--vscode-sideBarSectionHeader-background,#2d2d30);border-bottom:1px solid var(--vscode-panel-border,#3c3c3c)}
@@ -101,6 +105,7 @@ export function buildWebviewHtml(
 </head>
 <body>
   <div id="__cv" data-payload="${escapeAttr(JSON.stringify(payload))}" style="display:none"></div>
+  <div id="connection"></div>
   <div id="fileValidity"></div>
   <div id="bundleReview"></div>
   <div id="keystore"></div>
@@ -117,6 +122,21 @@ function serializeBundleReview(review: BundleReview | undefined): Record<string,
   return {
     findings: review.findings.map(finding => ({ severity: finding.severity, code: finding.code, message: finding.message })),
     canReorder: review.reorderedText !== undefined,
+  };
+}
+
+function serializeConnection(connection: ChainConnection | undefined): Record<string, unknown> | undefined {
+  if (!connection) return undefined;
+  const { host, port } = connection;
+  return {
+    target: `${host.includes(":") ? `[${host}]` : host}:${port}`,
+    checkedName: connection.checkedName,
+    trusted: connection.trusted,
+    trustError: connection.trustError,
+    hostnameMatch: connection.hostnameMatch,
+    hostnameError: connection.hostnameError,
+    protocol: [connection.protocol, connection.cipher].filter(Boolean).join(", "),
+    fetchedAt: formatDate(new Date(connection.fetchedAt)),
   };
 }
 

@@ -2,6 +2,7 @@ import * as path from "path";
 import * as vscode from "vscode";
 import { BundleFinding, BundleReview, CompanionFile, reviewPemBundle } from "../parsers/bundleReview";
 import { MAX_INPUT_BYTES } from "../parsers/limits";
+import { INSPECT_SCHEME } from "./inspectedDocuments";
 
 const PEM_TEXT_EXTENSIONS = new Set([".pem", ".crt", ".cer", ".key"]);
 const CERTIFICATE_COMPANION_EXTENSIONS = [".crt", ".pem", ".cer"];
@@ -12,7 +13,7 @@ export function isBundleReviewEnabled(): boolean {
 }
 
 export function isBundleReviewCandidate(uri: vscode.Uri): boolean {
-  return uri.scheme === "file" && PEM_TEXT_EXTENSIONS.has(path.extname(uri.fsPath).toLowerCase());
+  return (uri.scheme === "file" || uri.scheme === INSPECT_SCHEME) && PEM_TEXT_EXTENSIONS.has(path.extname(uri.fsPath).toLowerCase());
 }
 
 /**
@@ -22,7 +23,7 @@ export function isBundleReviewCandidate(uri: vscode.Uri): boolean {
 export async function reviewBundle(uri: vscode.Uri, text: string): Promise<BundleReview | undefined> {
   if (!isBundleReviewEnabled() || !isBundleReviewCandidate(uri)) return undefined;
   try {
-    return reviewPemBundle(text, await findCompanion(uri, text));
+    return reviewPemBundle(text, uri.scheme === "file" ? await findCompanion(uri, text) : undefined);
   } catch {
     // Malformed PEM is already reported by the document parser.
     return undefined;

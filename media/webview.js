@@ -515,6 +515,32 @@
     });
   }
 
+  // ── Host connection banner ───────────────────────────────────────────────────
+
+  function renderConnection(connection) {
+    if (!connection) return;
+    var ok = connection.trusted && connection.hostnameMatch;
+    var trust = connection.trusted
+      ? 'Chain is trusted by the Node/system CA store.'
+      : 'Chain is NOT trusted: ' + connection.trustError;
+    var name = connection.hostnameMatch
+      ? 'Certificate matches ' + connection.checkedName + '.'
+      : 'Name mismatch: ' + connection.hostnameError;
+    setReviewedHtml('connection', '<div class="banner connection ' + (ok ? 'ok' : 'err') + '" role="status">'
+      + '<div>Fetched from ' + esc(connection.target) + ' on ' + esc(connection.fetchedAt) + (connection.protocol ? ' (' + esc(connection.protocol) + ')' : '') + '</div><ul>'
+      + '<li data-check="trust" data-ok="' + esc(String(connection.trusted)) + '">' + esc(trust) + '</li>'
+      + '<li data-check="hostname" data-ok="' + esc(String(connection.hostnameMatch)) + '">' + esc(name) + '</li>'
+      + '</ul><button class="copy-btn" data-action="saveBundle">Save as PEM bundle</button></div>');
+    var root = document.getElementById('connection');
+    if (!root || root.dataset.actionsWired === 'true') return;
+    root.dataset.actionsWired = 'true';
+    root.addEventListener('click', function (event) {
+      var target = event.target;
+      var save = target && target.closest ? target.closest('[data-action="saveBundle"]') : null;
+      if (save && root.contains(save)) vscode.postMessage({ command: 'saveBundle' });
+    });
+  }
+
   // ── Error view ───────────────────────────────────────────────────────────────
 
   function renderError(message, detail) {
@@ -527,6 +553,7 @@
 
   if (!doc) { renderError('No data received', ''); return; }
 
+  renderConnection(doc.connection);
   renderBundleReview(doc.bundleReview);
 
   switch (doc.type) {

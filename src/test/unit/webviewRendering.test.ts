@@ -175,6 +175,32 @@ suite("webview rendering safety", () => {
     assert.ok(html.includes("&lt;img src=x onerror=alert('review')&gt;"), html);
   });
 
+  test("renders the host connection banner with trust, name check and a save action", () => {
+    const run = runWebview({
+      ...(certificateTabsPayload() as Record<string, unknown>),
+      connection: {
+        target: "example.test:443",
+        checkedName: "example.test",
+        trusted: false,
+        trustError: "UNABLE_TO_GET_ISSUER_CERT_LOCALLY <img src=x onerror=alert('trust')>",
+        hostnameMatch: true,
+        protocol: "TLSv1.3",
+        fetchedAt: "2026-12-04",
+      },
+    });
+    const element = run.elements.get("connection")!;
+    const html = element.innerHTML;
+
+    assertNoRawHostileMarkup(html);
+    assert.ok(html.includes('class="banner connection err"'), html);
+    assert.ok(html.includes("Fetched from example.test:443"), html);
+    assert.ok(html.includes('data-check="trust" data-ok="false"'), html);
+    assert.ok(html.includes("Certificate matches example.test."), html);
+    assert.ok(html.includes('data-action="saveBundle"'), html);
+    element.clickAction("saveBundle", {});
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(run.posted)), [{ command: "saveBundle" }]);
+  });
+
   test("renders keystore entries as text and offers to forget a remembered password", () => {
     const run = runWebview({
       ...(certificateTabsPayload() as Record<string, unknown>),
