@@ -73,6 +73,7 @@ export function fetchCertificateChain(options: FetchChainOptions): Promise<Fetch
       host,
       port,
       servername: net.isIP(checkedName) ? undefined : checkedName,
+      // Inspection only: no application data is sent or read, and socket.authorized is reported to the user.
       rejectUnauthorized: false,
       ca: options.ca,
       // Name checks run below against the leaf; returning undefined keeps the handshake going.
