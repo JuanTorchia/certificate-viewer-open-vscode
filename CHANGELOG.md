@@ -4,6 +4,14 @@ All notable changes to CertView are documented here.
 
 ## Unreleased
 
+## 0.10.0 - 2026-12-05
+
+### Added
+- Full offline JKS and PKCS#12 management through *CertView: Create or Manage Keystore...*: create stores; import PEM/DER certificates, PEM/PKCS#8 keys and chains, or PKCS#12 entries; export certificates, chains, explicitly confirmed unencrypted keys, and password-protected PKCS#12 entries; rename and delete aliases; change store and entry passwords; convert JKS/PKCS#12/PEM bundles; generate RSA/EC keys with a self-signed certificate or PKCS#10 CSR; and compare entries.
+- JKS writing and private-key protection implemented in the extension with interoperability tests that reopen output with the JDK `keytool`. PKCS#12 output uses encrypted PKCS#8 key bags and a SHA-256 MAC.
+- Safety contract: no destination is overwritten without an explicit modal confirmation, and every confirmed replacement first creates a unique sibling `.bak`. Passwords stay in extension-host memory and are never logged; secret storage remains opt-in.
+- Competitor capability research and the shared parity contract in `docs/keystore-parity.md`.
+
 ## 0.9.1 - 2026-12-05
 
 ### Security

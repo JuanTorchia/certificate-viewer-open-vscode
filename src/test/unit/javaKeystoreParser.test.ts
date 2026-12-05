@@ -1,9 +1,10 @@
 import * as assert from "assert";
 import * as childProcess from "child_process";
+import * as crypto from "crypto";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
-import { detectJavaKeystore, KeystorePasswordError, parseJavaKeystore } from "../../parsers/javaKeystoreParser";
+import { detectJavaKeystore, KeystorePasswordError, parseJavaKeystore, privateKeyEntry, recoverJksPrivateKey, trustedCertificateEntry, writeJks } from "../../parsers/javaKeystoreParser";
 import { isKeystoreFile, isKeystorePasswordError, openKeystore } from "../../parsers/keystoreDocument";
 import { parseCertificateFile } from "../../parsers/certParser";
 import { keyFixtures } from "../bundleKeyFixtures";
@@ -79,6 +80,33 @@ suite("javaKeystoreParser", () => {
       const parsedJceks = parseJavaKeystore(fs.readFileSync(jceks), "changeit");
       assert.deepStrictEqual(parsedJceks.entries.map(entry => entry.kind).sort(), ["private-key", "secret-key"]);
       assert.strictEqual(commonNames(parsedJceks.certificatePems)[0], "jceks.example.test");
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("writes JKS private-key and certificate entries that keytool can read", function (): void {
+    if (!hasKeytool()) this.skip();
+    this.timeout(30_000);
+    const fixture = keyFixtures();
+    const pkcs8 = crypto.createPrivateKey(fixture.leafKey).export({ type: "pkcs8", format: "der" });
+    const der = (pem: string): Buffer => Buffer.from(pem.replace(/-----[^-]+-----/g, "").replace(/\s+/g, ""), "base64");
+    const written = writeJks([
+      privateKeyEntry("server", pkcs8, [der(fixture.leaf), der(fixture.intermediate)], "entrypass"),
+      trustedCertificateEntry("root", der(fixture.root)),
+    ], "storepass");
+    const parsed = parseJavaKeystore(written, "storepass");
+    assert.deepStrictEqual(parsed.entries.map(entry => [entry.alias, entry.kind]), [["server", "private-key"], ["root", "trusted-certificate"]]);
+    assert.deepStrictEqual(recoverJksPrivateKey(parsed.entries[0].protectedKey!, "entrypass"), pkcs8);
+
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "certview-written-jks-"));
+    try {
+      const target = path.join(dir, "store.jks");
+      fs.writeFileSync(target, written);
+      keytool(["-list", "-storetype", "JKS", "-keystore", target, "-storepass", "storepass"]);
+      const exported = childProcess.spawnSync("keytool", ["-exportcert", "-rfc", "-alias", "server", "-keystore", target, "-storepass", "storepass"], { encoding: "utf8" });
+      assert.strictEqual(exported.status, 0, exported.stderr);
+      assert.match(exported.stdout, /BEGIN CERTIFICATE/);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

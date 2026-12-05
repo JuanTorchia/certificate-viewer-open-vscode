@@ -10,6 +10,10 @@ export interface KeystoreEntry {
   created: Date;
   /** Index into `certificatePems` of each certificate this entry holds. */
   certificateIndexes: number[];
+  /** ProtectedPrivateKeyInfo bytes for a JKS private-key entry. Never logged or rendered. */
+  protectedKey?: Buffer;
+  /** DER certificates owned by this entry, retained for safe offline rewrites. */
+  certificateDers: Buffer[];
 }
 
 export interface JavaKeystore {
@@ -61,16 +65,17 @@ export function parseJavaKeystore(raw: Uint8Array, password: string): JavaKeysto
 
   const entries: KeystoreEntry[] = [];
   const certificatePems: string[] = [];
-  const readCertificate = (): number => {
+  const readCertificate = (): { index: number; der: Buffer } => {
     if (version === 2) {
       const certType = reader.utf();
       if (certType !== "X.509") throw new Error(`Unsupported certificate type ${certType}.`);
     }
-    certificatePems.push(toPem(reader.bytes(reader.u32())));
+    const der = Buffer.from(reader.bytes(reader.u32()));
+    certificatePems.push(certificateDerToPem(der));
     if (certificatePems.length > MAX_CERTIFICATES) {
       throw new Error(`Keystore exceeds the maximum of ${MAX_CERTIFICATES} certificates.`);
     }
-    return certificatePems.length - 1;
+    return { index: certificatePems.length - 1, der };
   };
 
   for (let i = 0; i < count; i++) {
@@ -78,17 +83,23 @@ export function parseJavaKeystore(raw: Uint8Array, password: string): JavaKeysto
     const alias = reader.utf();
     const created = new Date(Number(reader.u64()));
     if (tag === 1) {
-      reader.skip(reader.u32());
+      const protectedKey = Buffer.from(reader.bytes(reader.u32()));
       const chainLength = reader.u32();
       if (chainLength > MAX_CERTIFICATES) throw new Error(`Entry ${alias} declares ${chainLength} certificates.`);
       const certificateIndexes: number[] = [];
-      for (let c = 0; c < chainLength; c++) certificateIndexes.push(readCertificate());
-      entries.push({ alias, kind: "private-key", created, certificateIndexes });
+      const certificateDers: Buffer[] = [];
+      for (let c = 0; c < chainLength; c++) {
+        const certificate = readCertificate();
+        certificateIndexes.push(certificate.index);
+        certificateDers.push(certificate.der);
+      }
+      entries.push({ alias, kind: "private-key", created, certificateIndexes, protectedKey, certificateDers });
     } else if (tag === 2) {
-      entries.push({ alias, kind: "trusted-certificate", created, certificateIndexes: [readCertificate()] });
+      const certificate = readCertificate();
+      entries.push({ alias, kind: "trusted-certificate", created, certificateIndexes: [certificate.index], certificateDers: [certificate.der] });
     } else if (tag === 3 && type === "JCEKS") {
       skipSerializedObject(reader);
-      entries.push({ alias, kind: "secret-key", created, certificateIndexes: [] });
+      entries.push({ alias, kind: "secret-key", created, certificateIndexes: [], certificateDers: [] });
     } else {
       throw new Error(`Unknown ${type} entry tag ${tag}.`);
     }
@@ -102,15 +113,125 @@ export function parseJavaKeystore(raw: Uint8Array, password: string): JavaKeysto
 }
 
 /** SHA-1 over the password as UTF-16BE, the "Mighty Aphrodite" salt and the store body, as in the JDK. */
-function keystoreDigest(body: Buffer, password: string): Buffer {
+export function keystoreDigest(body: Buffer, password: string): Buffer {
   const passwordBytes = Buffer.alloc(password.length * 2);
   for (let i = 0; i < password.length; i++) passwordBytes.writeUInt16BE(password.charCodeAt(i), i * 2);
   return crypto.createHash("sha1").update(passwordBytes).update("Mighty Aphrodite", "utf8").update(body).digest();
 }
 
-function toPem(der: Buffer): string {
+export function certificateDerToPem(der: Buffer): string {
   const base64 = der.toString("base64").replace(/.{1,64}/g, "$&\n");
   return `-----BEGIN CERTIFICATE-----\n${base64}-----END CERTIFICATE-----\n`;
+}
+
+const JKS_KEY_PROTECTOR_OID = "1.3.6.1.4.1.42.2.17.1.1";
+
+/** Writes a version-2 JKS accepted by the JDK. JCEKS secret-key entries are intentionally unsupported. */
+export function writeJks(entries: KeystoreEntry[], password: string): Buffer {
+  if (entries.some(entry => entry.kind === "secret-key")) throw new Error("Secret-key entries cannot be written or converted.");
+  const parts: Buffer[] = [u32(JKS_MAGIC), u32(2), u32(entries.length)];
+  for (const entry of entries) {
+    assertAlias(entry.alias);
+    parts.push(u32(entry.kind === "private-key" ? 1 : 2), writeUtf(entry.alias), u64(entry.created.getTime()));
+    if (entry.kind === "private-key") {
+      if (!entry.protectedKey) throw new Error(`Private-key entry ${entry.alias} has no protected key.`);
+      parts.push(u32(entry.protectedKey.length), entry.protectedKey, u32(entry.certificateDers.length));
+      for (const certificate of entry.certificateDers) parts.push(writeCertificate(certificate));
+    } else {
+      if (entry.certificateDers.length !== 1) throw new Error(`Trusted certificate ${entry.alias} must contain exactly one certificate.`);
+      parts.push(writeCertificate(entry.certificateDers[0]));
+    }
+  }
+  const body = Buffer.concat(parts);
+  return Buffer.concat([body, keystoreDigest(body, password)]);
+}
+
+/** JDK KeyProtector algorithm used by JKS private-key entries. */
+export function protectJksPrivateKey(pkcs8: Uint8Array, password: string): Buffer {
+  const plain = Buffer.from(pkcs8);
+  const passwordBytes = javaPasswordBytes(password);
+  const salt = crypto.randomBytes(DIGEST_LENGTH);
+  const encrypted = Buffer.alloc(plain.length);
+  let digest = salt;
+  for (let offset = 0; offset < plain.length; offset += DIGEST_LENGTH) {
+    digest = crypto.createHash("sha1").update(passwordBytes).update(digest).digest();
+    for (let index = 0; index < Math.min(DIGEST_LENGTH, plain.length - offset); index++) encrypted[offset + index] = plain[offset + index] ^ digest[index];
+  }
+  const checksum = crypto.createHash("sha1").update(passwordBytes).update(plain).digest();
+  const protectedBytes = Buffer.concat([salt, encrypted, checksum]);
+  return derSequence(derSequence(derOid(JKS_KEY_PROTECTOR_OID)), derOctetString(protectedBytes));
+}
+
+export function recoverJksPrivateKey(protectedInfo: Uint8Array, password: string): Buffer {
+  const outer = readDer(Buffer.from(protectedInfo), 0);
+  if (outer.tag !== 0x30 || outer.end !== protectedInfo.byteLength) throw new Error("Invalid JKS protected private key.");
+  const algorithm = readDer(outer.content, 0);
+  const oid = readDer(algorithm.content, 0);
+  if (oid.tag !== 0x06 || decodeOid(oid.content) !== JKS_KEY_PROTECTOR_OID) throw new Error("Unsupported JKS key-protection algorithm.");
+  const encrypted = readDer(outer.content, algorithm.end);
+  if (encrypted.tag !== 0x04 || encrypted.end !== outer.content.length || encrypted.content.length < DIGEST_LENGTH * 2) throw new Error("Invalid JKS protected private key.");
+  const salt = encrypted.content.subarray(0, DIGEST_LENGTH);
+  const cipher = encrypted.content.subarray(DIGEST_LENGTH, encrypted.content.length - DIGEST_LENGTH);
+  const expected = encrypted.content.subarray(encrypted.content.length - DIGEST_LENGTH);
+  const passwordBytes = javaPasswordBytes(password);
+  const plain = Buffer.alloc(cipher.length);
+  let digest = salt;
+  for (let offset = 0; offset < cipher.length; offset += DIGEST_LENGTH) {
+    digest = crypto.createHash("sha1").update(passwordBytes).update(digest).digest();
+    for (let index = 0; index < Math.min(DIGEST_LENGTH, cipher.length - offset); index++) plain[offset + index] = cipher[offset + index] ^ digest[index];
+  }
+  const actual = crypto.createHash("sha1").update(passwordBytes).update(plain).digest();
+  if (!crypto.timingSafeEqual(actual, expected)) throw new KeystorePasswordError();
+  return plain;
+}
+
+export function trustedCertificateEntry(alias: string, der: Uint8Array, created = new Date()): KeystoreEntry {
+  return { alias, kind: "trusted-certificate", created, certificateIndexes: [], certificateDers: [Buffer.from(der)] };
+}
+
+export function privateKeyEntry(alias: string, pkcs8: Uint8Array, chain: Uint8Array[], password: string, created = new Date()): KeystoreEntry {
+  if (chain.length === 0) throw new Error("A private-key entry needs a certificate chain.");
+  return { alias, kind: "private-key", created, certificateIndexes: [], protectedKey: protectJksPrivateKey(pkcs8, password), certificateDers: chain.map(Buffer.from) };
+}
+
+function javaPasswordBytes(password: string): Buffer {
+  const result = Buffer.alloc(password.length * 2);
+  for (let index = 0; index < password.length; index++) result.writeUInt16BE(password.charCodeAt(index), index * 2);
+  return result;
+}
+
+function writeCertificate(der: Buffer): Buffer { return Buffer.concat([writeUtf("X.509"), u32(der.length), der]); }
+function assertAlias(alias: string): void {
+  if (!alias.trim()) throw new Error("Alias cannot be blank.");
+  if (Buffer.byteLength(alias, "utf8") > 65_535) throw new Error("Alias is too long.");
+}
+function writeUtf(value: string): Buffer {
+  const bytes = Buffer.from(value, "utf8");
+  const size = Buffer.alloc(2); size.writeUInt16BE(bytes.length); return Buffer.concat([size, bytes]);
+}
+function u32(value: number): Buffer { const result = Buffer.alloc(4); result.writeUInt32BE(value >>> 0); return result; }
+function u64(value: number): Buffer { const result = Buffer.alloc(8); result.writeBigUInt64BE(BigInt(value)); return result; }
+
+interface DerValue { tag: number; content: Buffer; end: number }
+function readDer(data: Buffer, offset: number): DerValue {
+  if (offset + 2 > data.length) throw new Error("Truncated DER.");
+  const tag = data[offset]; let cursor = offset + 1; const first = data[cursor++]; let length = first;
+  if (first & 0x80) { const count = first & 0x7f; if (count < 1 || count > 4 || cursor + count > data.length) throw new Error("Invalid DER length."); length = 0; for (let i = 0; i < count; i++) length = length * 256 + data[cursor++]; }
+  const end = cursor + length; if (end > data.length) throw new Error("Truncated DER.");
+  return { tag, content: data.subarray(cursor, end), end };
+}
+function derLength(length: number): Buffer { if (length < 128) return Buffer.from([length]); const bytes: number[] = []; for (let n = length; n > 0; n >>>= 8) bytes.unshift(n & 0xff); return Buffer.from([0x80 | bytes.length, ...bytes]); }
+function der(tag: number, content: Buffer): Buffer { return Buffer.concat([Buffer.from([tag]), derLength(content.length), content]); }
+function derSequence(...values: Buffer[]): Buffer { return der(0x30, Buffer.concat(values)); }
+function derOctetString(value: Buffer): Buffer { return der(0x04, value); }
+function derOid(value: string): Buffer {
+  const arcs = value.split(".").map(Number); const bytes = [arcs[0] * 40 + arcs[1]];
+  for (const arc of arcs.slice(2)) { const groups = [arc & 0x7f]; for (let n = Math.floor(arc / 128); n > 0; n = Math.floor(n / 128)) groups.unshift((n & 0x7f) | 0x80); bytes.push(...groups); }
+  return der(0x06, Buffer.from(bytes));
+}
+function decodeOid(value: Buffer): string {
+  if (!value.length) throw new Error("Invalid OID."); const arcs = [Math.min(2, Math.floor(value[0] / 40)), 0]; arcs[1] = value[0] - arcs[0] * 40;
+  let current = 0; for (const byte of value.subarray(1)) { current = current * 128 + (byte & 0x7f); if (!(byte & 0x80)) { arcs.push(current); current = 0; } } return arcs.join(".");
 }
 
 class ByteReader {
