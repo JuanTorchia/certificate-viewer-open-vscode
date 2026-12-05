@@ -4,6 +4,8 @@ All notable changes to CertView are documented here.
 
 ## Unreleased
 
+## 0.9.1 - 2026-12-05
+
 ### Security
 - Build webview content with DOM nodes and text nodes instead of parsing assembled HTML strings, preventing certificate and parser output from being reinterpreted as markup.
 - Updated development and publishing tooling to minimatch 11.0.10, fixing the current escape and glob preprocessing advisories.
