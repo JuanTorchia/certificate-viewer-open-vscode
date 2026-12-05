@@ -369,10 +369,8 @@
       "tmp": "^0.2.7",
       "undici": "^8.11.2",
       "uuid": "^14.0.1",
-      "glob": "^14.0.6"
-    },
-    "patchedDependencies": {
-      "minimatch@10.2.6": "patches/minimatch@10.2.6.patch"
+      "glob": "^14.0.6",
+      "minimatch": "^11.0.10"
     }
   }
 }
