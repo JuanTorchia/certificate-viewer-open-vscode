@@ -277,6 +277,10 @@ CertView is open to focused contributions in parsing, diagnostics, webview UX, t
 
 ## Release Notes
 
+### 0.9.1
+
+- Security: rebuilt the certificate webview with DOM and text nodes so certificate fields and parser output cannot be reinterpreted as markup.
+
 ### 0.9.0
 
 - *CertView: Fetch Certificate Chain from Host...*: connect to `host[:port]` with an optional SNI name, open the served chain read-only with trust, name match, expiry and bundle review results, and save it as a PEM bundle. The only network feature; it connects only when you run it, directly and without a proxy.
