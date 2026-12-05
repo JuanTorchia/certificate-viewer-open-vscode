@@ -20,6 +20,8 @@ export interface SelfSignedResult {
   certificatePem: string;
 }
 
+export interface CsrKeystoreResult extends SelfSignedResult { csrPem: string; }
+
 const asn1 = forge.asn1;
 const { Class, Type } = asn1;
 type Node = forge.asn1.Asn1;
@@ -42,6 +44,7 @@ const OID = {
   friendlyName: "1.2.840.113549.1.9.20",
   localKeyId: "1.2.840.113549.1.9.21",
   sha256: "2.16.840.1.101.3.4.2.1",
+  extensionRequest: "1.2.840.113549.1.9.14",
 };
 
 const PKCS12_MAC_ITERATIONS = 10_000;
@@ -64,6 +67,17 @@ export function parseDnsNames(input: string): string[] {
  * The key is generated here, written only into the password-protected PKCS#12, and never returned.
  */
 export function generateSelfSigned(options: SelfSignedOptions): SelfSignedResult {
+  const result = generateMaterial(options, false);
+  return { pkcs12: result.pkcs12, certificatePem: result.certificatePem };
+}
+
+/** Generates one key pair, stores it in PKCS#12 with a placeholder self-signed cert, and signs a CSR with that same key. */
+export function generateCsrWithKeystore(options: SelfSignedOptions): CsrKeystoreResult {
+  const result = generateMaterial(options, true);
+  return { ...result, csrPem: result.csrPem! };
+}
+
+function generateMaterial(options: SelfSignedOptions, includeCsr: boolean): SelfSignedResult & { csrPem?: string } {
   if (options.dnsNames.length === 0) throw new Error("At least one DNS name is required.");
   if (!Number.isInteger(options.validityDays) || options.validityDays < 1 || options.validityDays > 3650) {
     throw new Error("Validity must be between 1 and 3650 days.");
@@ -91,10 +105,18 @@ export function generateSelfSigned(options: SelfSignedOptions): SelfSignedResult
   const signature = crypto.sign(hash, tbsDer, privateKey);
   const certDer = toDer(seq([fromDer(tbsDer), algorithm, bitString(signature)]));
 
-  return {
-    pkcs12: buildPkcs12(certDer, privateKey, options.password, options.friendlyName ?? options.commonName),
+  const result: SelfSignedResult & { csrPem?: string } = {
+    pkcs12: buildPkcs12Entries([{ alias: options.friendlyName ?? options.commonName, certificateDers: [certDer], privateKey }], options.password),
     certificatePem: pem("CERTIFICATE", certDer),
   };
+  if (includeCsr) {
+    const requestedExtensions = seq([extension(OID.subjectAltName, false, seq(options.dnsNames.map(dns => asn1.create(Class.CONTEXT_SPECIFIC, 2, false, Buffer.from(dns, "ascii").toString("binary"))))) ]);
+    const attribute = seq([oid(OID.extensionRequest), set([requestedExtensions])]);
+    const info = seq([integer(Buffer.from([0])), name, fromDer(spki), asn1.create(Class.CONTEXT_SPECIFIC, 0, true, [attribute])]);
+    const infoDer = toDer(info);
+    result.csrPem = pem("CERTIFICATE REQUEST", toDer(seq([fromDer(infoDer), algorithm, bitString(crypto.sign(hash, infoDer, privateKey))])));
+  }
+  return result;
 }
 
 function generateKey(keyType: SelfSignedKeyType): crypto.KeyPairKeyObjectResult {
@@ -139,21 +161,32 @@ function extension(id: string, critical: boolean, value: Node): Node {
 // The key bag is Node's encrypted PKCS#8 (PBES2, PBKDF2-HMAC-SHA256, AES-256-CBC); the MAC is
 // HMAC-SHA256 with the RFC 7292 key derivation. Built by hand because node-forge only writes RSA keys.
 
-function buildPkcs12(certDer: Buffer, privateKey: crypto.KeyObject, password: string, friendlyName: string): Buffer {
-  const localKeyId = crypto.createHash("sha256").update(certDer).digest();
-  const attributes = set([
-    seq([oid(OID.friendlyName), set([asn1.create(Class.UNIVERSAL, Type.BMPSTRING, false, friendlyName)])]),
-    seq([oid(OID.localKeyId), set([octetString(localKeyId)])]),
-  ]);
-  const certBag = seq([
-    oid(OID.certBag),
-    explicit(0, seq([oid(OID.x509Certificate), explicit(0, octetString(certDer))])),
-    attributes,
-  ]);
-  const encryptedKey = privateKey.export({ type: "pkcs8", format: "der", cipher: "aes-256-cbc", passphrase: password });
-  const keyBag = seq([oid(OID.shroudedKeyBag), explicit(0, fromDer(encryptedKey)), attributes]);
+export interface Pkcs12WriteEntry {
+  alias: string;
+  certificateDers: Buffer[];
+  privateKey?: crypto.KeyObject;
+}
 
-  const authenticatedSafe = toDer(seq([dataContentInfo(toDer(seq([certBag]))), dataContentInfo(toDer(seq([keyBag])))]));
+/** Writes certificate and private-key entries without invoking OpenSSL or any network service. */
+export function buildPkcs12Entries(entries: Pkcs12WriteEntry[], password: string): Buffer {
+  const certBags: Node[] = [];
+  const keyBags: Node[] = [];
+  for (const entry of entries) {
+    if (!entry.alias.trim()) throw new Error("Alias cannot be blank.");
+    if (entry.certificateDers.length === 0) throw new Error(`Entry ${entry.alias} needs a certificate.`);
+    const localKeyId = crypto.createHash("sha256").update(entry.certificateDers[0]).digest();
+    entry.certificateDers.forEach((certificate, index) => {
+      const attributes = bagAttributes(index === 0 ? entry.alias : `${entry.alias}-chain-${index}`, index === 0 && entry.privateKey ? localKeyId : undefined);
+      certBags.push(seq([oid(OID.certBag), explicit(0, seq([oid(OID.x509Certificate), explicit(0, octetString(certificate))])), attributes]));
+    });
+    if (entry.privateKey) {
+      const encryptedKey = entry.privateKey.export({ type: "pkcs8", format: "der", cipher: "aes-256-cbc", passphrase: password });
+      keyBags.push(seq([oid(OID.shroudedKeyBag), explicit(0, fromDer(encryptedKey)), bagAttributes(entry.alias, localKeyId)]));
+    }
+  }
+
+  const safeContents = [dataContentInfo(toDer(seq(certBags))), ...(keyBags.length ? [dataContentInfo(toDer(seq(keyBags)))] : [])];
+  const authenticatedSafe = toDer(seq(safeContents));
   const macSalt = crypto.randomBytes(16);
   const macKey = forge.pkcs12.generateKey(password, forge.util.createBuffer(macSalt.toString("binary")), 3, PKCS12_MAC_ITERATIONS, 32, forge.md.sha256.create());
   const mac = crypto.createHmac("sha256", Buffer.from(macKey.getBytes(), "binary")).update(authenticatedSafe).digest();
@@ -167,6 +200,13 @@ function buildPkcs12(certDer: Buffer, privateKey: crypto.KeyObject, password: st
       integer(Buffer.from([PKCS12_MAC_ITERATIONS >> 8, PKCS12_MAC_ITERATIONS & 0xff])),
     ]),
   ]));
+}
+
+function bagAttributes(friendlyName: string, localKeyId?: Buffer): Node {
+  return set([
+    seq([oid(OID.friendlyName), set([asn1.create(Class.UNIVERSAL, Type.BMPSTRING, false, friendlyName)])]),
+    ...(localKeyId ? [seq([oid(OID.localKeyId), set([octetString(localKeyId)])])] : []),
+  ]);
 }
 
 function dataContentInfo(content: Buffer): Node {

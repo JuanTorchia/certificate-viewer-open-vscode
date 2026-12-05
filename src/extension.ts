@@ -11,6 +11,7 @@ import { CertificateRadar } from "./radar/certificateRadar";
 import { registerToolCommands } from "./tools/toolCommands";
 import { registerInspectCommands } from "./providers/inspectCertificates";
 import { EmbeddedCertificatesProvider } from "./providers/embeddedCertificates";
+import { registerKeystoreCommands } from "./tools/keystoreCommands";
 
 export function activate(context: vscode.ExtensionContext): void {
   const lintWorker = new LintWorkerClient(vscode.Uri.joinPath(context.extensionUri, "out", "workers", "lintWorker.js").fsPath);
@@ -42,6 +43,7 @@ export function activate(context: vscode.ExtensionContext): void {
 
   CertificateRadar.register(context, parsedDocumentCache, lintWorker);
   registerToolCommands(context, parsedDocumentCache, lintWorker);
+  registerKeystoreCommands(context);
   context.subscriptions.push(registerInspectCommands(), EmbeddedCertificatesProvider.register());
 
   // Command: Refresh tree

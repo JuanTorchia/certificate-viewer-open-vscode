@@ -50,6 +50,7 @@ Double-click any certificate file and instantly see:
 - **Inspect Selection** — decode a certificate you selected or copied (PEM, PEM without headers, base64 DER, a Kubernetes `tls.crt` value, a JSON string with `\n`) without saving it to a file
 - **Fetch Certificate Chain from Host** — connect to `host[:port]`, see the chain the server sends, whether it is trusted and matches the name, and save it as a PEM bundle
 - **PEM syntax highlighting** — `BEGIN`/`END` boundaries and base64 bodies are colored when a `.pem` file is opened as text
+- **Keystore manager** — create and edit JKS/PKCS#12 stores, import/export entries, change aliases and passwords, convert formats, generate a self-signed certificate or CSR, and compare entries; all offline and free
 
 ## Expiry warnings at a glance
 
@@ -156,7 +157,7 @@ CRL files open with issuer and update timestamps — no more decoding DER by han
 
 ## Keystores
 
-PKCS#12 (`.p12`, `.pfx`), JKS and JCEKS keystores (`.jks`, `.jceks`, `.keystore`) open in the viewer with every certificate they hold and a list of their entries by alias. Private key and secret key entries are listed by alias only: CertView never decrypts, shows, or exports key bytes. The JKS/JCEKS reader is CertView's own and checks the store's integrity digest with the password; BKS and UBER keystores are not supported.
+PKCS#12 (`.p12`, `.pfx`), JKS and JCEKS keystores (`.jks`, `.jceks`, `.keystore`) open in the viewer with every certificate they hold and a list of their entries by alias. The viewer lists private and secret key entries by alias only and never exposes key bytes. The separately invoked keystore manager can decrypt a private-key entry after its password prompt and export it only after an additional unencrypted-key warning; secret keys are never decrypted or exported. The JKS/JCEKS reader is CertView's own and checks the store's integrity digest with the password; BKS and UBER keystores are not supported.
 
 Stores without a password open directly. Otherwise CertView asks for the password, and after a successful open offers to **remember** it. Remembered passwords are kept only in VS Code's secret storage (the operating system keychain), keyed by file, and only when you choose *Remember*. A remembered password that stops working is forgotten and you are asked again; **Forget saved password** in the viewer removes it.
 
@@ -269,13 +270,37 @@ CertView is open to focused contributions in parsing, diagnostics, webview UX, t
 - Public and private key views include SHA-1 and SHA-256 fingerprints over the DER-encoded SubjectPublicKeyInfo.
 - Newer algorithms such as ML-DSA depend on the VS Code extension host's Node.js and OpenSSL support.
 - Algorithm support is runtime-dependent. CertView displays algorithms that Node.js can parse from X.509 SubjectPublicKeyInfo, PKCS#8, SPKI, or JWK inputs. RSA, RSA-PSS, EC, Ed25519, Ed448, and runtime-supported ML-DSA keys are covered by tests or guarded runtime checks. ML-KEM support depends on the extension host's Node.js/OpenSSL key import support and is not guaranteed on older runtimes.
-- Encrypted private keys are detected but not decrypted; CertView does not prompt for private-key passwords.
+- The key viewer and bundle review detect encrypted private-key files without decrypting or prompting. The explicitly invoked keystore manager prompts only for the keystore/entry operations the user selected.
 - The PEM bundle review reads at most one same-named sibling file (subject to the 5 MiB limit), compares public keys only, and never displays or copies private key material.
 - Lint findings are advisory. They do not establish certificate trust, revocation status, WebPKI compliance, RFC 5280 path validation, FIPS compliance, Common Criteria conformance, or organizational policy compliance.
+
+## JKS and PKCS#12 management
+
+Run **CertView: Create or Manage Keystore...** from the Command Palette or a
+`.jks`, `.p12`, or `.pfx` file's Explorer menu. It creates keystores; imports
+PEM/DER certificates, private keys and chains, or PKCS#12 entries; exports a
+certificate, chain, explicitly confirmed unencrypted key, or password-protected
+PKCS#12 entry; renames/deletes aliases; changes store/entry passwords; converts
+JKS ↔ PKCS#12 (or exports a PEM bundle); generates RSA/EC key pairs with a
+self-signed certificate or PKCS#10 CSR; and compares certificate-bearing
+entries. [Parity research and exact safety contract](https://github.com/JuanTorchia/certificate-viewer-open-vscode/blob/main/docs/keystore-parity.md).
+
+CertView never replaces a file silently. A confirmed replacement first creates
+a sibling `.bak` (`.bak-2`, `.bak-3`, … when needed). Passwords stay in memory
+and are never logged. Remembering a viewer password in VS Code SecretStorage is
+still separate and opt-in. JCEKS remains read-only; secret-key entries are never
+exported or converted.
 
 **Rate / report issues** — if CertView helps you, [leave a review on the Marketplace](https://marketplace.visualstudio.com/items?itemName=gmm.certview&ssr=false#review-details); bugs and gaps go to [GitHub issues](https://github.com/JuanTorchia/certificate-viewer-open-vscode/issues).
 
 ## Release Notes
+
+### 0.10.0
+
+- Full offline JKS/PKCS#12 keystore manager, free: create/import/export,
+  alias and password changes, conversion, key/certificate or CSR generation,
+  and entry comparison. Confirmed overwrites always create an automatic backup;
+  `keytool` interoperability is covered by tests.
 
 ### 0.9.1
 

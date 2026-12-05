@@ -66,6 +66,85 @@ export function extractPkcs12CertPems(raw: Uint8Array, password: string): string
   return pems;
 }
 
+export interface ManagedPkcs12Entry {
+  alias: string;
+  kind: "private-key" | "trusted-certificate";
+  certificateDers: Buffer[];
+  /** Decrypted PKCS#8 bytes, kept in memory only. */
+  pkcs8?: Buffer;
+}
+
+/** Reads complete PKCS#12 entries for the explicitly invoked manager. No key bytes are logged or rendered. */
+export function readPkcs12Entries(raw: Uint8Array, password: string): ManagedPkcs12Entry[] {
+  assertWithinInputLimit(raw.byteLength, "PKCS#12 file");
+  let p12: forge.pkcs12.Pkcs12Pfx;
+  try {
+    const asn1 = forge.asn1.fromDer(forge.util.createBuffer(Buffer.from(raw).toString("binary")));
+    assertSafePkcs12Iterations(asn1);
+    p12 = forge.pkcs12.pkcs12FromAsn1(asn1, false, password);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (/mac|password|integrity|verify|decrypt/i.test(message)) throw new Pkcs12PasswordError();
+    throw error;
+  }
+
+  interface BagShape {
+    type: string;
+    attributes?: Record<string, string[]>;
+    key?: forge.pki.PrivateKey | null;
+    cert?: forge.pki.Certificate | null;
+    asn1?: forge.asn1.Asn1;
+  }
+  const keys: Array<{ alias?: string; id?: string; pkcs8: Buffer }> = [];
+  const certificates: Array<{ alias?: string; id?: string; der: Buffer }> = [];
+  for (const safe of p12.safeContents) {
+    for (const rawBag of safe.safeBags) {
+      const bag = rawBag as BagShape;
+      const alias = bag.attributes?.friendlyName?.[0];
+      const local = bag.attributes?.localKeyId?.[0];
+      const id = local === undefined ? undefined : Buffer.from(local, "binary").toString("hex");
+      if (bag.type === forge.pki.oids.certBag) {
+        const certAsn1 = bag.cert ? forge.pki.certificateToAsn1(bag.cert) : bag.asn1;
+        if (certAsn1) certificates.push({ alias, id, der: Buffer.from(forge.asn1.toDer(certAsn1).getBytes(), "binary") });
+      } else if (bag.type === forge.pki.oids.pkcs8ShroudedKeyBag || bag.type === forge.pki.oids.keyBag) {
+        const privateKeyInfo = bag.key ? forge.pki.wrapRsaPrivateKey(forge.pki.privateKeyToAsn1(bag.key)) : bag.asn1;
+        if (privateKeyInfo) keys.push({ alias, id, pkcs8: Buffer.from(forge.asn1.toDer(privateKeyInfo).getBytes(), "binary") });
+      }
+    }
+  }
+
+  const used = new Set<number>();
+  const usedAliases = new Set<string>();
+  const entries: ManagedPkcs12Entry[] = keys.map((key, keyIndex) => {
+    const leafIndex = certificates.findIndex((certificate, index) => !used.has(index) && key.id !== undefined && certificate.id === key.id);
+    const fallback = leafIndex >= 0 ? leafIndex : certificates.findIndex((_certificate, index) => !used.has(index));
+    const certificateDers: Buffer[] = [];
+    if (fallback >= 0) { used.add(fallback); certificateDers.push(certificates[fallback].der); }
+    const baseAlias = key.alias || `key-${keyIndex + 1}`;
+    // Unnamed bags in a single-key PKCS#12 are conventionally its intermediate/root chain.
+    // Named unmatched bags are independent trusted-certificate entries and must not be swallowed.
+    if (keys.length === 1) certificates.forEach((certificate, index) => {
+      if (!used.has(index) && (certificate.alias === undefined || certificate.alias.startsWith(`${baseAlias}-chain-`))) {
+        used.add(index); certificateDers.push(certificate.der);
+      }
+    });
+    const alias = uniqueAlias(baseAlias, usedAliases); usedAliases.add(alias);
+    return { alias, kind: "private-key", certificateDers, pkcs8: key.pkcs8 };
+  });
+  certificates.forEach((certificate, index) => {
+    if (!used.has(index)) entries.push({
+      alias: uniqueAlias(certificate.alias || `certificate-${index + 1}`, usedAliases),
+      kind: "trusted-certificate",
+      certificateDers: [certificate.der],
+    }); usedAliases.add(entries[entries.length - 1].alias);
+  });
+  return entries;
+}
+
+function uniqueAlias(base: string, used: Set<string>): string {
+  for (let suffix = 1; ; suffix += 1) { const candidate = suffix === 1 ? base : `${base}-${suffix}`; if (!used.has(candidate)) return candidate; }
+}
+
 function assertSafePkcs12Iterations(pfx: forge.asn1.Asn1): void {
   const pfxValues = asn1Children(pfx);
   const macDataValues = asn1Children(pfxValues?.[2]);

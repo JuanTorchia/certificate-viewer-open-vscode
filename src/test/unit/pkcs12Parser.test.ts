@@ -55,8 +55,8 @@ suite("pkcs12Parser — corrupt input handling", () => {
 
   for (const [label, build] of [
     ["MAC", minimalPfxWithMacIterations],
-    ["PBES2", (value: string) => minimalPfxWithVisibleAlgorithm(pbes2Algorithm(value))],
-    ["PBE", (value: string) => minimalPfxWithVisibleAlgorithm(pkcs12PbeAlgorithm(value))],
+    ["PBES2", (value: string): Buffer => minimalPfxWithVisibleAlgorithm(pbes2Algorithm(value))],
+    ["PBE", (value: string): Buffer => minimalPfxWithVisibleAlgorithm(pkcs12PbeAlgorithm(value))],
   ] as const) {
     test(`rejects non-positive ${label} iterations without reporting a password error`, () => {
       const originalParser = forge.pkcs12.pkcs12FromAsn1;
