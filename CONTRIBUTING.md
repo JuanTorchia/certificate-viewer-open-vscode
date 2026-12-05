@@ -138,6 +138,7 @@ Current classification (all are safe-minimum ranges, not exact clamps):
 | `undici` | `^8.11.2` | Publishing HTTP tooling |
 | `uuid` | `^14.0.1` | Publishing tooling identifiers |
 | `glob` | `^14.0.6` | Package/test file discovery |
+| `minimatch` | `^11.0.10` | Tooling glob matching; patched escape and preprocessing behavior |
 
 These ranges retain the already-reviewed major lines; they do not establish
 that every historical cross-major override is compatible with every future
@@ -152,14 +153,13 @@ There is no current consumer for either a forced4.x or a speculative3.x floor.
 If a future dependency introduces `fast-uri`, review that consumer's requested
 range and current advisories before adding a new override.
 
-The deliberate exact **source patch** is separate from these minimums:
-`pnpm.patchedDependencies` binds `minimatch@10.2.6` to the checked-in upstream
-preprocessing backport and lockfile patch hash (#121). Minimatch11 removes
-`makeRe()`, so forcing that major across existing consumers is unsafe. Keep the
-patch until compatible upstream consumers are verified. The existing
-`scripts/check-tooling-backports.cjs` gate checks CJS/ESM bounds and API behavior;
-raw version-based audit findings remain visible. A new exact override or patch
-must document its compatibility reason, linked issue and removal condition here.
+Minimatch is the deliberate cross-major exception. Its 10.x line has no release
+that fixes the current escape and preprocessing advisories, so the override keeps
+all development and publishing tools on 11.0.10 or newer within major 11.
+`scripts/check-tooling-backports.cjs` checks the CommonJS and ESM entry points,
+the matching API used by current consumers, and regressions for both advisories.
+A new cross-major override or source patch must document its compatibility reason,
+linked issue and removal condition here.
 
 ## Pull Request Expectations
 

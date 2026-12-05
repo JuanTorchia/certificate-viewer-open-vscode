@@ -9,9 +9,14 @@ const CERT_EDITOR_PROVIDER = path.resolve(__dirname, "../../providers/certEditor
 const EXTENSION = path.resolve(__dirname, "../../extension.js");
 
 suite("webview rendering safety", () => {
-  test("routes HTML writes through the reviewed helper", () => {
+  test("builds the webview with DOM nodes instead of parsing HTML strings", () => {
     const source = fs.readFileSync(WEBVIEW_SCRIPT, "utf8");
     assert.strictEqual(source.match(/\.innerHTML\s*=/g)?.length ?? 0, 0);
+    assert.ok(!source.includes("createContextualFragment"));
+    assert.ok(!source.includes("insertAdjacentHTML"));
+    assert.ok(!source.includes("DOMParser"));
+    assert.ok(source.includes("document.createTextNode"));
+    assert.ok(source.includes("target.replaceChildren"));
   });
 
   test("does not retain hidden webview contexts", () => {
@@ -298,20 +303,9 @@ function runWebview(payload: unknown, initialState: Record<string, unknown> = {}
   const posted: unknown[] = [];
   let messageListener: ((event: { data: unknown; origin: string }) => void) | undefined;
   const elements = new Map<string, FakeElement>();
-  elements.set("__cv", new FakeElement(JSON.stringify(payload)));
-  elements.set("app", new FakeElement());
-
-  const document = {
-    getElementById(id: string): FakeElement {
-      if (!elements.has(id)) elements.set(id, new FakeElement());
-      return elements.get(id)!;
-    },
-    createRange(): { createContextualFragment(html: string): { html: string } } {
-      return {
-        createContextualFragment: (html: string): { html: string } => ({ html }),
-      };
-    },
-  };
+  const document = new FakeDocument(elements);
+  document.addRoot("__cv", JSON.stringify(payload));
+  document.addRoot("app");
 
   const state = { ...initialState };
   const context = {
@@ -347,15 +341,66 @@ function assertNoRawHostileMarkup(html: string): void {
   assert.ok(!html.includes("<svg"), html);
 }
 
-class FakeElement {
-  innerHTML = "";
+abstract class FakeNode {
+  readonly childNodes: FakeNode[] = [];
+
+  appendChild(child: FakeNode): FakeNode {
+    this.childNodes.push(child);
+    return child;
+  }
+
+  replaceChildren(...children: FakeNode[]): void {
+    this.childNodes.splice(0, this.childNodes.length, ...children);
+  }
+
+  get innerHTML(): string {
+    return this.childNodes.map(child => child.serialize()).join("");
+  }
+
+  abstract serialize(): string;
+}
+
+class FakeDocumentFragment extends FakeNode {
+  serialize(): string {
+    return this.innerHTML;
+  }
+}
+
+class FakeText extends FakeNode {
+  constructor(private readonly value: string) {
+    super();
+  }
+
+  serialize(): string {
+    return escapeText(this.value);
+  }
+}
+
+class FakeElement extends FakeNode {
   readonly dataset: Record<string, string> = {};
+  private readonly attributes = new Map<string, string>();
   private clickListener?: (event: { target: FakeClickable }) => void;
 
-  constructor(private readonly payload?: string) {}
+  constructor(
+    private readonly ownerDocument: FakeDocument,
+    private readonly tagName: string,
+    private readonly payload?: string
+  ) {
+    super();
+  }
 
   getAttribute(name: string): string | null {
-    return name === "data-payload" ? this.payload ?? null : null;
+    if (name === "data-payload" && this.payload !== undefined) return this.payload;
+    return this.attributes.get(name) ?? null;
+  }
+
+  setAttribute(name: string, value: string): void {
+    this.attributes.set(name, value);
+    if (name === "id") this.ownerDocument.register(value, this);
+    if (name.startsWith("data-")) {
+      const key = name.slice(5).replace(/-([a-z])/g, (_, letter: string) => letter.toUpperCase());
+      this.dataset[key] = value;
+    }
   }
 
   addEventListener(eventName: string, listener: (event: { target: FakeClickable }) => void): void {
@@ -374,10 +419,51 @@ class FakeElement {
     this.clickListener?.({ target: new FakeClickable(`[data-action="${action}"]`, dataset) });
   }
 
-  replaceChildren(fragment: { html?: string }): void {
-    this.innerHTML = fragment.html ?? "";
-    delete this.dataset.actionsWired;
+  serialize(): string {
+    const attributes = Array.from(this.attributes.entries())
+      .map(([name, value]) => ` ${name}="${escapeAttribute(value)}"`)
+      .join("");
+    return `<${this.tagName}${attributes}>${this.innerHTML}</${this.tagName}>`;
   }
+}
+
+class FakeDocument {
+  constructor(private readonly elements: Map<string, FakeElement>) {}
+
+  addRoot(id: string, payload?: string): FakeElement {
+    const element = new FakeElement(this, "div", payload);
+    this.elements.set(id, element);
+    return element;
+  }
+
+  register(id: string, element: FakeElement): void {
+    this.elements.set(id, element);
+  }
+
+  getElementById(id: string): FakeElement {
+    if (!this.elements.has(id)) this.addRoot(id);
+    return this.elements.get(id)!;
+  }
+
+  createElement(tagName: string): FakeElement {
+    return new FakeElement(this, tagName);
+  }
+
+  createTextNode(value: string): FakeText {
+    return new FakeText(value);
+  }
+
+  createDocumentFragment(): FakeDocumentFragment {
+    return new FakeDocumentFragment();
+  }
+}
+
+function escapeText(value: string): string {
+  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+function escapeAttribute(value: string): string {
+  return escapeText(value).replace(/"/g, "&quot;");
 }
 
 class FakeClickable {

@@ -16,12 +16,40 @@
     return Number.isInteger(parsed) && parsed >= min && parsed <= max ? parsed : fallback;
   }
 
-  function esc(s) {
-    return String(s == null ? '' : s)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
+  function append(parent, children) {
+    if (children === null || children === undefined || children === false) return;
+    if (Array.isArray(children)) {
+      children.forEach(function (child) { append(parent, child); });
+      return;
+    }
+    if (typeof children === 'string' || typeof children === 'number' || typeof children === 'boolean') {
+      parent.appendChild(document.createTextNode(String(children)));
+      return;
+    }
+    parent.appendChild(children);
+  }
+
+  function element(tagName, attributes, children) {
+    var node = document.createElement(tagName);
+    Object.keys(attributes || {}).forEach(function (name) {
+      var value = attributes[name];
+      if (value === null || value === undefined || value === false) return;
+      node.setAttribute(name, String(value));
+    });
+    append(node, children);
+    return node;
+  }
+
+  function fragment(children) {
+    var result = document.createDocumentFragment();
+    append(result, children);
+    return result;
+  }
+
+  function withHint(attributes, hintText) {
+    var result = Object.assign({}, attributes);
+    if (hintText) result.title = hintText;
+    return result;
   }
 
   var HELP = {
@@ -97,69 +125,85 @@
     '1.3.6.1.4.1.11129.2.4.2': 'RFC 6962: embedded Signed Certificate Timestamp list for Certificate Transparency.'
   };
 
-  function hint(text) { return text ? ' title="' + esc(text) + '"' : ''; }
-
   function help(text) {
-    return text ? '<span class="help" tabindex="0" role="note" data-help="' + esc(text) + '" title="' + esc(text) + '">?</span>' : '';
+    return text ? element('span', { class: 'help', tabindex: '0', role: 'note', 'data-help': text, title: text }, '?') : null;
   }
 
-  function setReviewedHtml(targetId, html) {
-    // All untrusted values in html must be escaped before reaching this helper.
+  function setContent(targetId, content) {
     var target = document.getElementById(targetId);
     if (!target) return;
-    target.replaceChildren(document.createRange().createContextualFragment(html));
+    target.replaceChildren(fragment(content));
   }
 
   function row(fieldId, label, value) {
     if (arguments.length === 2) { value = label; label = fieldId; fieldId = label; }
-    if (value === null || value === undefined || value === '') { return ''; }
+    if (value === null || value === undefined || value === '') { return null; }
     var h = HELP[fieldId] || HELP[label];
-    return '<div class="row"' + hint(h) + '><span class="lbl">' + esc(label) + help(h) + '</span><span class="val">' + esc(String(value)) + '</span></div>';
+    return element('div', withHint({ class: 'row' }, h), [
+      element('span', { class: 'lbl' }, [label, help(h)]),
+      element('span', { class: 'val' }, String(value))
+    ]);
   }
 
   function fpRow(fieldId, label, value) {
-    return '<div class="row"' + hint(HELP[fieldId]) + '><span class="lbl">' + esc(label) + help(HELP[fieldId]) + '</span><span class="val mono">' + esc(value) +
-      '<button class="copy-btn" data-v="' + esc(value) + '">Copy</button></span></div>';
+    return element('div', withHint({ class: 'row' }, HELP[fieldId]), [
+      element('span', { class: 'lbl' }, [label, help(HELP[fieldId])]),
+      element('span', { class: 'val mono' }, [value, element('button', { class: 'copy-btn', 'data-v': value }, 'Copy')])
+    ]);
   }
 
   function tags(fieldId, items) {
-    return '<div class="row"><div class="tags">' +
-      items.map(function (t) { return '<span class="tag"' + hint(HELP[fieldId]) + '>' + esc(t) + '</span>'; }).join('') +
-      '</div></div>';
+    return element('div', { class: 'row' }, element('div', { class: 'tags' },
+      items.map(function (t) { return element('span', withHint({ class: 'tag' }, HELP[fieldId]), t); })
+    ));
   }
 
   function ekuTags(items, details) {
     var byKey = (details || []).reduce(function (acc, item) { acc[item.key] = item; return acc; }, {});
-    return '<div class="row"><div class="tags">' +
+    return element('div', { class: 'row' }, element('div', { class: 'tags' },
       items.map(function (t) {
         var detail = byKey[t] || {};
         var tip = detail.name ? detail.name + (detail.oid ? ' (' + detail.oid + ')' : '') : HELP['cert.extKeyUsage'];
-        return '<span class="tag"' + hint(tip) + '>' + esc(t) + '</span>';
-      }).join('') +
-      '</div></div>';
+        return element('span', withHint({ class: 'tag' }, tip), t);
+      })
+    ));
   }
 
   function sanTags(sans) {
-    return '<div class="row"><div class="tags">' +
-      sans.map(function (s) { return '<span class="tag"' + hint(HELP['cert.san']) + '>' + esc(s.type.toUpperCase()) + ': ' + esc(s.value) + '</span>'; }).join('') +
-      '</div></div>';
+    return element('div', { class: 'row' }, element('div', { class: 'tags' },
+      sans.map(function (s) { return element('span', withHint({ class: 'tag' }, HELP['cert.san']), s.type.toUpperCase() + ': ' + s.value); })
+    ));
   }
 
   function section(fieldId, title, content) {
     if (arguments.length === 2) { content = title; title = fieldId; fieldId = title; }
     var h = HELP[fieldId] || HELP[title];
-    return '<details open><summary' + hint(h) + '>' + esc(title) + help(h) + '</summary><div class="section-body">' + content + '</div></details>';
+    return element('details', { open: '' }, [
+      element('summary', withHint({}, h), [title, help(h)]),
+      element('div', { class: 'section-body' }, content)
+    ]);
   }
 
   function validationBanner(findings, report) {
     if (!findings || !findings.length) {
-      return '<div class="banner ok" title="Basic CertView lint checks passed; this is not a full compliance validation.">No lint findings' + (report ? '<button class="copy-btn" data-v="' + esc(report) + '">Copy lint report</button>' : '') + '</div>';
+      return element('div', { class: 'banner ok', title: 'Basic CertView lint checks passed; this is not a full compliance validation.' }, [
+        'No lint findings',
+        report ? element('button', { class: 'copy-btn', 'data-v': report }, 'Copy lint report') : null
+      ]);
     }
     var counts = findings.reduce(function (acc, f) { acc[f.severity] = (acc[f.severity] || 0) + 1; return acc; }, {});
     var cls = findings.some(function (f) { return f.severity === 'error'; }) ? 'err' : findings.some(function (f) { return f.severity === 'warning'; }) ? 'warn' : 'info';
-    return '<div class="banner ' + cls + '"><div>Lint findings: ' + (counts.error || 0) + ' errors / ' + (counts.warning || 0) + ' warnings / ' + (counts.info || 0) + ' info' + (report ? '<button class="copy-btn" data-v="' + esc(report) + '">Copy lint report</button>' : '') + '</div><ul>' +
-      findings.map(function (f) { return '<li data-severity="' + esc(f.severity) + '"><strong>' + esc(f.severity.toUpperCase()) + '</strong>: ' + esc(f.message) + (f.rfc ? ' (' + esc(f.rfc) + ')' : '') + '</li>'; }).join('') +
-      '</ul></div>';
+    return element('div', { class: 'banner ' + cls }, [
+      element('div', {}, [
+        'Lint findings: ' + (counts.error || 0) + ' errors / ' + (counts.warning || 0) + ' warnings / ' + (counts.info || 0) + ' info',
+        report ? element('button', { class: 'copy-btn', 'data-v': report }, 'Copy lint report') : null
+      ]),
+      element('ul', {}, findings.map(function (f) {
+        return element('li', { 'data-severity': f.severity }, [
+          element('strong', {}, f.severity.toUpperCase()), ': ', f.message, f.rfc ? ' (' + f.rfc + ')' : null
+        ]);
+      }))
+    ]);
   }
 
   function extensionRows(exts) {
@@ -167,8 +211,11 @@
       var label = e.name + ' (' + e.oid + (e.critical ? ', critical' : ', noncritical') + ')';
       var value = e.value || '(present)';
       var h = EXT_HELP[e.oid] || 'RFC 5280 §4.2: X.509 v3 extension.';
-      return '<div class="row"' + hint(h) + '><span class="lbl">' + esc(label) + help(h) + '</span><span class="val">' + esc(value) + '<button class="copy-btn" data-v="' + esc(value) + '">Copy</button></span></div>';
-    }).join('');
+      return element('div', withHint({ class: 'row' }, h), [
+        element('span', { class: 'lbl' }, [label, help(h)]),
+        element('span', { class: 'val' }, [value, element('button', { class: 'copy-btn', 'data-v': value }, 'Copy')])
+      ]);
+    });
   }
 
   function nameFields(s) {
@@ -181,7 +228,7 @@
       ['cert.name.locality', 'Locality', s.locality ? s.locality.join(', ') : null],
       ['cert.name.email', 'Email', s.email ? s.email.join(', ') : null],
     ].filter(function (pair) { return pair[2]; })
-      .map(function (pair) { return row(pair[0], pair[1], pair[2]); }).join('');
+      .map(function (pair) { return row(pair[0], pair[1], pair[2]); });
   }
 
   function principalLabel(name) {
@@ -231,29 +278,39 @@
   }
 
   function renderChainSummary(certs) {
-    if (certs.length < 2) return '';
+    if (certs.length < 2) return null;
     var counts = findingCounts(certs);
     var countText = (counts.error || 0) + ' errors / ' + (counts.warning || 0) + ' warnings / ' + (counts.info || 0) + ' info';
     var rows = certs.map(function (cert, index) {
       var next = certs[index + 1];
       var ca = cert.isCA ? 'Yes' : 'No';
       var keyCertSign = cert.keyUsage && cert.keyUsage.indexOf('keyCertSign') >= 0 ? 'Yes' : 'No';
-      return '<div class="chain-row">'
-        + '<div class="chain-index">' + esc(index + 1) + '</div>'
-        + '<div class="chain-main"><div><strong>' + esc(cert.displayName) + '</strong> <span class="chain-role">' + esc(chainRole(cert, index)) + '</span></div>'
-        + '<div class="chain-sub">Subject: ' + esc(principalLabel(cert.subject)) + '</div>'
-        + '<div class="chain-sub">Issuer: ' + esc(principalLabel(cert.issuer)) + '</div></div>'
-        + '<div class="chain-meta"><span class="chain-status ' + esc(cert.status) + '">' + esc(cert.relExpiry) + '</span>'
-        + '<span>CA: ' + esc(ca) + '</span><span>keyCertSign: ' + esc(keyCertSign) + '</span>'
-        + '<span>' + esc(chainRelationship(cert, next)) + '</span></div>'
-        + '</div>';
-    }).join('');
+      return element('div', { class: 'chain-row' }, [
+        element('div', { class: 'chain-index' }, index + 1),
+        element('div', { class: 'chain-main' }, [
+          element('div', {}, [element('strong', {}, cert.displayName), ' ', element('span', { class: 'chain-role' }, chainRole(cert, index))]),
+          element('div', { class: 'chain-sub' }, 'Subject: ' + principalLabel(cert.subject)),
+          element('div', { class: 'chain-sub' }, 'Issuer: ' + principalLabel(cert.issuer))
+        ]),
+        element('div', { class: 'chain-meta' }, [
+          element('span', { class: 'chain-status ' + cert.status }, cert.relExpiry),
+          element('span', {}, 'CA: ' + ca),
+          element('span', {}, 'keyCertSign: ' + keyCertSign),
+          element('span', {}, chainRelationship(cert, next))
+        ])
+      ]);
+    });
 
-    return '<section class="chain-summary" aria-label="Certificate chain summary">'
-      + '<div class="chain-head"><div><h2>Certificate Chain Summary</h2><p>' + esc(certs.length) + ' certificates · ' + esc(countText) + '</p></div>'
-      + '<span class="chain-note">Local structural checks only</span></div>'
-      + rows
-      + '</section>';
+    return element('section', { class: 'chain-summary', 'aria-label': 'Certificate chain summary' }, [
+      element('div', { class: 'chain-head' }, [
+        element('div', {}, [
+          element('h2', {}, 'Certificate Chain Summary'),
+          element('p', {}, certs.length + ' certificates · ' + countText)
+        ]),
+        element('span', { class: 'chain-note' }, 'Local structural checks only')
+      ]),
+      rows
+    ]);
   }
 
   // ── File validity banner and ASN.1 view ────────────────────────────────────
@@ -261,21 +318,23 @@
   function renderFileValidity(validity, certCount) {
     if (!validity || certCount < 2) return;
     var cls = { valid: 'ok', expired: 'err', 'expiring-soon': 'warn', 'not-yet-valid': 'info' };
-    setReviewedHtml('fileValidity', '<div class="banner file-validity ' + (cls[validity.status] || 'info') + '" role="status">' + esc(validity.message) + '</div>');
+    setContent('fileValidity', element('div', { class: 'banner file-validity ' + (cls[validity.status] || 'info'), role: 'status' }, validity.message));
   }
 
   var asn1Shown = {};
 
   function asn1Toggle(kind, index) {
-    return '<button class="link-btn" data-action="asn1" data-kind="' + esc(kind) + '" data-i="' + esc(index) + '">Show ASN.1 structure</button>'
-      + '<div id="asn1-' + esc(kind) + '-' + esc(index) + '"></div>';
+    return fragment([
+      element('button', { class: 'link-btn', 'data-action': 'asn1', 'data-kind': kind, 'data-i': index }, 'Show ASN.1 structure'),
+      element('div', { id: 'asn1-' + kind + '-' + index })
+    ]);
   }
 
   function toggleAsn1(kind, index) {
     var id = 'asn1-' + kind + '-' + index;
     if (asn1Shown[id]) {
       asn1Shown[id] = false;
-      setReviewedHtml(id, '');
+      setContent(id, null);
       return;
     }
     asn1Shown[id] = true;
@@ -286,14 +345,15 @@
     var id = 'asn1-' + message.kind + '-' + message.index;
     if (!asn1Shown[id]) return;
     if (message.error) {
-      setReviewedHtml(id, '<pre class="asn1">' + esc(message.error) + '</pre>');
+      setContent(id, element('pre', { class: 'asn1' }, message.error));
       return;
     }
     var text = (message.lines || []).map(function (line) {
       return new Array(line.depth + 1).join('  ') + line.tag + (line.detail ? '  ' + line.detail : '');
     }).join('\n');
-    setReviewedHtml(id, '<pre class="asn1" aria-label="ASN.1 structure">' + esc(text)
-      + (message.truncated ? esc('\n\u2026 truncated after ' + message.lines.length + ' nodes') : '') + '</pre>');
+    setContent(id, element('pre', { class: 'asn1', 'aria-label': 'ASN.1 structure' },
+      text + (message.truncated ? '\n\u2026 truncated after ' + message.lines.length + ' nodes' : '')
+    ));
   }
 
   if (typeof window !== 'undefined' && window.addEventListener) {
@@ -313,47 +373,56 @@
     function banner(c) {
       var labels = { valid: 'Valid', expired: 'Expired', 'expiring-soon': 'Expiring Soon', 'not-yet-valid': 'Not Yet Valid' };
       var cls = { valid: 'ok', expired: 'err', 'expiring-soon': 'warn', 'not-yet-valid': 'info' };
-      return '<div class="banner ' + cls[c.status] + '">' + esc(labels[c.status]) + ' \u2014 ' + esc(c.relExpiry) + '</div>';
+      return element('div', { class: 'banner ' + cls[c.status] }, labels[c.status] + ' \u2014 ' + c.relExpiry);
     }
 
     function renderCert(c, i) {
-      return validationBanner(c.findings, c.lintReport)
-        + banner(c)
-        + section('cert.subject', 'Subject', nameFields(c.subject))
-        + section('cert.issuer', 'Issuer', nameFields(c.issuer))
-        + section('cert.validity', 'Validity',
-          row('cert.validity.notBefore', 'Not Before', c.notBefore) + row('cert.validity.notAfter', 'Not After', c.notAfter) + row('cert.validity.status', 'Status', c.relExpiry))
-        + (c.sans.length ? section('cert.san', 'Subject Alternative Names', sanTags(c.sans)) : '')
-        + (c.keyUsage.length ? section('cert.keyUsage', 'Key Usage', tags('cert.keyUsage', c.keyUsage)) : '')
-        + (c.extKeyUsage.length ? section('cert.extKeyUsage', 'Extended Key Usage', ekuTags(c.extKeyUsage, c.extKeyUsageDetails)) : '')
-        + (c.basicConstraints ? section('cert.basicConstraints', 'Basic Constraints', row('cert.basicConstraints.ca', 'CA Certificate', c.basicConstraints.ca ? 'Yes' : 'No') + row('cert.basicConstraints.pathLen', 'Path Length', c.basicConstraints.pathLenConstraint)) : '')
-        + (c.nameConstraints ? section('cert.nameConstraints', 'Name Constraints', row('cert.nameConstraints.value', 'Constraints', c.nameConstraints)) : '')
-        + (c.extensions && c.extensions.length ? section('cert.extensions', 'Extensions', extensionRows(c.extensions)) : '')
-        + section('Fingerprints', fpRow('cert.fingerprint.sha1', 'SHA-1', c.sha1) + fpRow('cert.fingerprint.sha256', 'SHA-256', c.sha256))
-        + section('cert.details', 'Details',
-          row('cert.serialNumber', 'Serial Number', c.serial)
-          + row('cert.version', 'Version', 'v' + c.version)
-          + row('cert.publicKey.summary', 'Public Key', c.pubKeyDisplay || (c.pubKey + (c.keySize ? ' ' + c.keySize + ' bit' : '')))
-          + row('cert.publicKey.curve', 'Named Curve', c.keyCurve)
-          + row('cert.publicKey.exponent', 'Public Exponent', c.keyExponent)
-          + row('cert.signatureAlgorithm', 'Signature Algorithm', c.sigAlg)
-          + row('cert.selfSigned', 'Self-Signed', c.selfSigned ? 'Yes' : 'No')
-          + row('cert.isCA', 'CA Certificate', c.isCA ? 'Yes' : 'No'))
-        + (c.publicKeyPem ? section('cert.publicKey', 'Public Key', row('cert.publicKey.pem', 'Public Key PEM', c.publicKeyPem)) : '')
-        + asn1Toggle('cert', i)
-        + '<button class="link-btn" data-action="openRaw">Open as text \u2197</button>';
+      return [
+        validationBanner(c.findings, c.lintReport),
+        banner(c),
+        section('cert.subject', 'Subject', nameFields(c.subject)),
+        section('cert.issuer', 'Issuer', nameFields(c.issuer)),
+        section('cert.validity', 'Validity', [
+          row('cert.validity.notBefore', 'Not Before', c.notBefore),
+          row('cert.validity.notAfter', 'Not After', c.notAfter),
+          row('cert.validity.status', 'Status', c.relExpiry)
+        ]),
+        c.sans.length ? section('cert.san', 'Subject Alternative Names', sanTags(c.sans)) : null,
+        c.keyUsage.length ? section('cert.keyUsage', 'Key Usage', tags('cert.keyUsage', c.keyUsage)) : null,
+        c.extKeyUsage.length ? section('cert.extKeyUsage', 'Extended Key Usage', ekuTags(c.extKeyUsage, c.extKeyUsageDetails)) : null,
+        c.basicConstraints ? section('cert.basicConstraints', 'Basic Constraints', [
+          row('cert.basicConstraints.ca', 'CA Certificate', c.basicConstraints.ca ? 'Yes' : 'No'),
+          row('cert.basicConstraints.pathLen', 'Path Length', c.basicConstraints.pathLenConstraint)
+        ]) : null,
+        c.nameConstraints ? section('cert.nameConstraints', 'Name Constraints', row('cert.nameConstraints.value', 'Constraints', c.nameConstraints)) : null,
+        c.extensions && c.extensions.length ? section('cert.extensions', 'Extensions', extensionRows(c.extensions)) : null,
+        section('Fingerprints', [fpRow('cert.fingerprint.sha1', 'SHA-1', c.sha1), fpRow('cert.fingerprint.sha256', 'SHA-256', c.sha256)]),
+        section('cert.details', 'Details', [
+          row('cert.serialNumber', 'Serial Number', c.serial),
+          row('cert.version', 'Version', 'v' + c.version),
+          row('cert.publicKey.summary', 'Public Key', c.pubKeyDisplay || (c.pubKey + (c.keySize ? ' ' + c.keySize + ' bit' : ''))),
+          row('cert.publicKey.curve', 'Named Curve', c.keyCurve),
+          row('cert.publicKey.exponent', 'Public Exponent', c.keyExponent),
+          row('cert.signatureAlgorithm', 'Signature Algorithm', c.sigAlg),
+          row('cert.selfSigned', 'Self-Signed', c.selfSigned ? 'Yes' : 'No'),
+          row('cert.isCA', 'CA Certificate', c.isCA ? 'Yes' : 'No')
+        ]),
+        c.publicKeyPem ? section('cert.publicKey', 'Public Key', row('cert.publicKey.pem', 'Public Key PEM', c.publicKeyPem)) : null,
+        asn1Toggle('cert', i),
+        element('button', { class: 'link-btn', 'data-action': 'openRaw' }, 'Open as text \u2197')
+      ];
     }
 
     function render() {
       var tabs = certs.length > 1
-        ? '<div class="tabs">' + certs.map(function (c, i) {
-          return '<button class="tab' + (i === active ? ' active' : '') + '" data-i="' + i + '">' + esc(c.displayName) + '</button>';
-        }).join('') + '</div>'
-        : '';
+        ? element('div', { class: 'tabs' }, certs.map(function (c, i) {
+          return element('button', { class: 'tab' + (i === active ? ' active' : ''), 'data-i': i }, c.displayName);
+        }))
+        : null;
       var panels = certs.map(function (c, i) {
-        return '<div class="panel' + (i === active ? ' active' : '') + '" data-p="' + i + '">' + renderCert(c, i) + '</div>';
-      }).join('');
-      setReviewedHtml(targetId, renderChainSummary(certs) + tabs + panels);
+        return element('div', { class: 'panel' + (i === active ? ' active' : ''), 'data-p': i }, renderCert(c, i));
+      });
+      setContent(targetId, [renderChainSummary(certs), tabs, panels]);
       wireActions(targetId, function (button) {
         active = numberInRange(button.dataset.i, 0, certs.length - 1, active);
         saveState({ activeCertificateTab: active });
@@ -372,12 +441,15 @@
     var entries = keystore.entries || [];
     var rows = entries.map(function (entry) {
       return row('keystore.entry', entry.alias, kinds[entry.kind] + (entry.certificates ? ' \u00b7 ' + entry.certificates + (entry.certificates === 1 ? ' certificate' : ' certificates') : ''));
-    }).join('');
+    });
     var title = keystore.type + ' keystore' + (entries.length ? ' \u00b7 ' + entries.length + (entries.length === 1 ? ' entry' : ' entries') : '');
     var forget = keystore.passwordRemembered
-      ? '<div class="row"><span class="lbl">Password</span><span class="val">Saved in VS Code secret storage<button class="copy-btn" data-action="forgetPassword">Forget saved password</button></span></div>'
-      : '';
-    setReviewedHtml('keystore', section('keystore', title, rows + forget));
+      ? element('div', { class: 'row' }, [
+        element('span', { class: 'lbl' }, 'Password'),
+        element('span', { class: 'val' }, ['Saved in VS Code secret storage', element('button', { class: 'copy-btn', 'data-action': 'forgetPassword' }, 'Forget saved password')])
+      ])
+      : null;
+    setContent('keystore', section('keystore', title, [rows, forget]));
     var root = document.getElementById('keystore');
     if (!root || root.dataset.actionsWired === 'true') return;
     root.dataset.actionsWired = 'true';
@@ -394,30 +466,37 @@
     var active = 0;
 
     function renderCsr(c, i) {
-      return '<div class="badge-type">CERTIFICATE SIGNING REQUEST</div>'
-        + section('csr.subject', 'Subject', nameFields(c.subject))
-        + section('csr.publicKey', 'Public Key',
-          row('csr.publicKey', 'Algorithm', c.pubKeyDisplay || (c.pubKey + (c.keySize ? ' ' + c.keySize + ' bit' : '')))
-          + row('cert.publicKey.curve', 'Named Curve', c.keyCurve)
-          + row('cert.publicKey.exponent', 'Public Exponent', c.keyExponent)
-          + row('csr.signatureAlgorithm', 'Signature Algorithm', c.sigAlg))
-        + (c.sans && c.sans.length ? section('cert.san', 'Subject Alternative Names', tags('cert.san', c.sans)) : '')
-        + (c.requestedExtensions && c.requestedExtensions.length ? section('cert.extensions', 'Requested Extensions', tags('cert.extensions', c.requestedExtensions)) : '')
-        + section('Fingerprints', fpRow('cert.fingerprint.sha1', 'CSR SHA-1', c.fingerprints.sha1) + fpRow('cert.fingerprint.sha256', 'CSR SHA-256', c.fingerprints.sha256) + (c.spkiFingerprints ? fpRow('key.spki.sha1', 'SPKI SHA-1', c.spkiFingerprints.sha1) + fpRow('key.spki.sha256', 'SPKI SHA-256', c.spkiFingerprints.sha256) : ''))
-        + (c.publicKeyPem ? section('cert.publicKey', 'Public Key PEM', row('key.publicKeyPem', 'Public Key PEM', c.publicKeyPem)) : '')
-        + asn1Toggle('csr', i);
+      return [
+        element('div', { class: 'badge-type' }, 'CERTIFICATE SIGNING REQUEST'),
+        section('csr.subject', 'Subject', nameFields(c.subject)),
+        section('csr.publicKey', 'Public Key', [
+          row('csr.publicKey', 'Algorithm', c.pubKeyDisplay || (c.pubKey + (c.keySize ? ' ' + c.keySize + ' bit' : ''))),
+          row('cert.publicKey.curve', 'Named Curve', c.keyCurve),
+          row('cert.publicKey.exponent', 'Public Exponent', c.keyExponent),
+          row('csr.signatureAlgorithm', 'Signature Algorithm', c.sigAlg)
+        ]),
+        c.sans && c.sans.length ? section('cert.san', 'Subject Alternative Names', tags('cert.san', c.sans)) : null,
+        c.requestedExtensions && c.requestedExtensions.length ? section('cert.extensions', 'Requested Extensions', tags('cert.extensions', c.requestedExtensions)) : null,
+        section('Fingerprints', [
+          fpRow('cert.fingerprint.sha1', 'CSR SHA-1', c.fingerprints.sha1),
+          fpRow('cert.fingerprint.sha256', 'CSR SHA-256', c.fingerprints.sha256),
+          c.spkiFingerprints ? [fpRow('key.spki.sha1', 'SPKI SHA-1', c.spkiFingerprints.sha1), fpRow('key.spki.sha256', 'SPKI SHA-256', c.spkiFingerprints.sha256)] : null
+        ]),
+        c.publicKeyPem ? section('cert.publicKey', 'Public Key PEM', row('key.publicKeyPem', 'Public Key PEM', c.publicKeyPem)) : null,
+        asn1Toggle('csr', i)
+      ];
     }
 
     function render() {
       var tabsHtml = csrs.length > 1
-        ? '<div class="tabs">' + csrs.map(function (c, i) {
-          return '<button class="tab' + (i === active ? ' active' : '') + '" data-i="' + i + '">' + esc(c.displayName) + '</button>';
-        }).join('') + '</div>'
-        : '';
+        ? element('div', { class: 'tabs' }, csrs.map(function (c, i) {
+          return element('button', { class: 'tab' + (i === active ? ' active' : ''), 'data-i': i }, c.displayName);
+        }))
+        : null;
       var panels = csrs.map(function (c, i) {
-        return '<div class="panel' + (i === active ? ' active' : '') + '" data-p="' + i + '">' + renderCsr(c, i) + '</div>';
-      }).join('');
-      setReviewedHtml('app', tabsHtml + panels);
+        return element('div', { class: 'panel' + (i === active ? ' active' : ''), 'data-p': i }, renderCsr(c, i));
+      });
+      setContent('app', [tabsHtml, panels]);
       wireActions('app', function (button) { active = parseInt(button.dataset.i, 10); render(); });
     }
 
@@ -427,35 +506,41 @@
   // ── CRL view ────────────────────────────────────────────────────────────────
 
   function renderCrl(data) {
-    var html = '<div class="badge-type">CERTIFICATE REVOCATION LIST</div>'
-      + section('crl.info', 'CRL Info',
-        row('crl.issuer', 'Issuer', data.issuer)
-        + row('crl.thisUpdate', 'This Update', data.thisUpdate)
-        + row('crl.nextUpdate', 'Next Update', data.nextUpdate)
-        + row('cert.signatureAlgorithm', 'Signature Algorithm', data.signatureAlgorithm)
-        + row('cert.extensions', 'CRL Number', data.crlNumber)
-        + row('cert.extensions', 'Authority Key Identifier', data.authorityKeyIdentifier)
-        + (data.fingerprints ? fpRow('cert.fingerprint.sha1', 'SHA-1', data.fingerprints.sha1) + fpRow('cert.fingerprint.sha256', 'SHA-256', data.fingerprints.sha256) : '')
-        + (data.revokedCount >= 0 ? row('crl.revokedEntries', 'Revoked Entries', String(data.revokedCount)) : ''))
-      + asn1Toggle('crl', 0)
-      + '<button class="link-btn" data-action="openRaw">Open raw \u2197</button>';
-    setReviewedHtml('app', html);
+    setContent('app', [
+      element('div', { class: 'badge-type' }, 'CERTIFICATE REVOCATION LIST'),
+      section('crl.info', 'CRL Info', [
+        row('crl.issuer', 'Issuer', data.issuer),
+        row('crl.thisUpdate', 'This Update', data.thisUpdate),
+        row('crl.nextUpdate', 'Next Update', data.nextUpdate),
+        row('cert.signatureAlgorithm', 'Signature Algorithm', data.signatureAlgorithm),
+        row('cert.extensions', 'CRL Number', data.crlNumber),
+        row('cert.extensions', 'Authority Key Identifier', data.authorityKeyIdentifier),
+        data.fingerprints ? [fpRow('cert.fingerprint.sha1', 'SHA-1', data.fingerprints.sha1), fpRow('cert.fingerprint.sha256', 'SHA-256', data.fingerprints.sha256)] : null,
+        data.revokedCount >= 0 ? row('crl.revokedEntries', 'Revoked Entries', String(data.revokedCount)) : null
+      ]),
+      asn1Toggle('crl', 0),
+      element('button', { class: 'link-btn', 'data-action': 'openRaw' }, 'Open raw \u2197')
+    ]);
     wireActions('app');
   }
 
   function renderKeys(keys, targetId) {
     targetId = targetId || 'app';
-    var html = keys.map(function (k) {
-      return '<div class="badge-type">' + esc(k.kind.toUpperCase()) + ' KEY</div>'
-        + section('cert.publicKey', 'Public Key', row('key.algorithm', 'Algorithm', k.display || (k.algorithm + (k.keySize ? ' ' + k.keySize + ' bit' : '') + (k.curve ? ' ' + k.curve : '')))
-          + row('key.format', 'Format', k.format)
-          + row('key.publicExponent', 'Public Exponent', k.publicExponent)
-          + row('key.encrypted', 'Encrypted', k.encrypted ? 'Yes' : '')
-          + row('key.note', 'Note', k.note)
-          + (k.spkiFingerprints ? section('Fingerprints', fpRow('key.spki.sha1', 'SPKI SHA-1', k.spkiFingerprints.sha1) + fpRow('key.spki.sha256', 'SPKI SHA-256', k.spkiFingerprints.sha256)) : '')
-          + row('key.publicKeyPem', 'Public Key PEM', k.publicKeyPem));
-    }).join('');
-    setReviewedHtml(targetId, html);
+    var content = keys.map(function (k) {
+      return [
+        element('div', { class: 'badge-type' }, k.kind.toUpperCase() + ' KEY'),
+        section('cert.publicKey', 'Public Key', [
+          row('key.algorithm', 'Algorithm', k.display || (k.algorithm + (k.keySize ? ' ' + k.keySize + ' bit' : '') + (k.curve ? ' ' + k.curve : ''))),
+          row('key.format', 'Format', k.format),
+          row('key.publicExponent', 'Public Exponent', k.publicExponent),
+          row('key.encrypted', 'Encrypted', k.encrypted ? 'Yes' : ''),
+          row('key.note', 'Note', k.note),
+          k.spkiFingerprints ? section('Fingerprints', [fpRow('key.spki.sha1', 'SPKI SHA-1', k.spkiFingerprints.sha1), fpRow('key.spki.sha256', 'SPKI SHA-256', k.spkiFingerprints.sha256)]) : null,
+          row('key.publicKeyPem', 'Public Key PEM', k.publicKeyPem)
+        ])
+      ];
+    });
+    setContent(targetId, content);
     wireActions(targetId);
   }
 
@@ -487,7 +572,12 @@
   }
 
   function renderBundle(data) {
-    setReviewedHtml('app', '<h2>Certificates</h2><div id="certBundle"></div><h2>Keys</h2><div id="keyBundle"></div>');
+    setContent('app', [
+      element('h2', {}, 'Certificates'),
+      element('div', { id: 'certBundle' }),
+      element('h2', {}, 'Keys'),
+      element('div', { id: 'keyBundle' })
+    ]);
     renderCerts(data.certs, data.warningDays, 'certBundle');
     renderKeys(data.keys, 'keyBundle');
   }
@@ -498,13 +588,15 @@
     if (!review || !review.findings || !review.findings.length) return;
     var cls = review.findings.some(function (f) { return f.severity === 'error'; }) ? 'err'
       : review.findings.some(function (f) { return f.severity === 'warning'; }) ? 'warn' : 'info';
-    setReviewedHtml('bundleReview', '<div class="banner bundle-review ' + cls + '" role="status"><div>PEM bundle review</div><ul>'
-      + review.findings.map(function (f) {
-        return '<li data-code="' + esc(f.code) + '" data-severity="' + esc(f.severity) + '"><strong>' + esc(f.severity.toUpperCase()) + '</strong>: ' + esc(f.message) + '</li>';
-      }).join('')
-      + '</ul>'
-      + (review.canReorder ? '<button class="copy-btn" data-action="reorderChain">Reorder chain (leaf \u2192 intermediates \u2192 root)</button>' : '')
-      + '</div>');
+    setContent('bundleReview', element('div', { class: 'banner bundle-review ' + cls, role: 'status' }, [
+      element('div', {}, 'PEM bundle review'),
+      element('ul', {}, review.findings.map(function (f) {
+        return element('li', { 'data-code': f.code, 'data-severity': f.severity }, [
+          element('strong', {}, f.severity.toUpperCase()), ': ', f.message
+        ]);
+      })),
+      review.canReorder ? element('button', { class: 'copy-btn', 'data-action': 'reorderChain' }, 'Reorder chain (leaf \u2192 intermediates \u2192 root)') : null
+    ]));
     var root = document.getElementById('bundleReview');
     if (!root || root.dataset.actionsWired === 'true') return;
     root.dataset.actionsWired = 'true';
@@ -526,11 +618,14 @@
     var name = connection.hostnameMatch
       ? 'Certificate matches ' + connection.checkedName + '.'
       : 'Name mismatch: ' + connection.hostnameError;
-    setReviewedHtml('connection', '<div class="banner connection ' + (ok ? 'ok' : 'err') + '" role="status">'
-      + '<div>Fetched from ' + esc(connection.target) + ' on ' + esc(connection.fetchedAt) + (connection.protocol ? ' (' + esc(connection.protocol) + ')' : '') + '</div><ul>'
-      + '<li data-check="trust" data-ok="' + esc(String(connection.trusted)) + '">' + esc(trust) + '</li>'
-      + '<li data-check="hostname" data-ok="' + esc(String(connection.hostnameMatch)) + '">' + esc(name) + '</li>'
-      + '</ul><button class="copy-btn" data-action="saveBundle">Save as PEM bundle</button></div>');
+    setContent('connection', element('div', { class: 'banner connection ' + (ok ? 'ok' : 'err'), role: 'status' }, [
+      element('div', {}, 'Fetched from ' + connection.target + ' on ' + connection.fetchedAt + (connection.protocol ? ' (' + connection.protocol + ')' : '')),
+      element('ul', {}, [
+        element('li', { 'data-check': 'trust', 'data-ok': String(connection.trusted) }, trust),
+        element('li', { 'data-check': 'hostname', 'data-ok': String(connection.hostnameMatch) }, name)
+      ]),
+      element('button', { class: 'copy-btn', 'data-action': 'saveBundle' }, 'Save as PEM bundle')
+    ]));
     var root = document.getElementById('connection');
     if (!root || root.dataset.actionsWired === 'true') return;
     root.dataset.actionsWired = 'true';
@@ -544,9 +639,10 @@
   // ── Error view ───────────────────────────────────────────────────────────────
 
   function renderError(message, detail) {
-    setReviewedHtml('app', '<div class="error-card"><div class="error-title">' + esc(message) + '</div>'
-      + (detail ? '<pre class="error-detail">' + esc(detail) + '</pre>' : '')
-      + '</div>');
+    setContent('app', element('div', { class: 'error-card' }, [
+      element('div', { class: 'error-title' }, message),
+      detail ? element('pre', { class: 'error-detail' }, detail) : null
+    ]));
   }
 
   // ── Dispatch ─────────────────────────────────────────────────────────────────
