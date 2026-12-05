@@ -216,4 +216,4 @@ function promptPassword(title: string): Thenable<string | undefined> { return vs
 async function openOne(title: string, extensions: string[]): Promise<vscode.Uri | undefined> { return (await vscode.window.showOpenDialog({ title, canSelectMany: false, filters: { Files: extensions } }))?.[0]; }
 function activeResourceUri(): vscode.Uri | undefined { const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input; return input instanceof vscode.TabInputText || input instanceof vscode.TabInputCustom ? input.uri : undefined; }
 function safeMessage(error: unknown): string { const message = error instanceof Error ? error.message : String(error); return /password/i.test(message) ? "The password is incorrect or the entry is corrupt." : message; }
-function escapeCell(value: string): string { return value.replace(/\|/g, "\\|").replace(/\r?\n/g, " "); }
+function escapeCell(value: string): string { return value.replace(/\\/g, "\\\\").replace(/\|/g, "\\|").replace(/\r?\n/g, " "); }

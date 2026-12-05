@@ -153,6 +153,7 @@ export function protectJksPrivateKey(pkcs8: Uint8Array, password: string): Buffe
   const salt = crypto.randomBytes(DIGEST_LENGTH);
   const encrypted = Buffer.alloc(plain.length);
   let digest = salt;
+  // JKS KeyProtector fixes this SHA-1 stream in its wire format. It is format compatibility, not password hashing.
   for (let offset = 0; offset < plain.length; offset += DIGEST_LENGTH) {
     digest = crypto.createHash("sha1").update(passwordBytes).update(digest).digest();
     for (let index = 0; index < Math.min(DIGEST_LENGTH, plain.length - offset); index++) encrypted[offset + index] = plain[offset + index] ^ digest[index];
@@ -176,6 +177,7 @@ export function recoverJksPrivateKey(protectedInfo: Uint8Array, password: string
   const passwordBytes = javaPasswordBytes(password);
   const plain = Buffer.alloc(cipher.length);
   let digest = salt;
+  // JKS KeyProtector fixes this SHA-1 stream in its wire format. It is format compatibility, not password hashing.
   for (let offset = 0; offset < cipher.length; offset += DIGEST_LENGTH) {
     digest = crypto.createHash("sha1").update(passwordBytes).update(digest).digest();
     for (let index = 0; index < Math.min(DIGEST_LENGTH, cipher.length - offset); index++) plain[offset + index] = cipher[offset + index] ^ digest[index];
