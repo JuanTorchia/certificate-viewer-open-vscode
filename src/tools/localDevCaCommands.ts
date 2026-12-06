@@ -81,7 +81,13 @@ async function issueCertificate(directory: string): Promise<void> {
     validateInput: value => /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(value) ? undefined : "Use letters, digits, dots, dashes and underscores.",
   });
   if (!baseName) return;
-  const outputPassword = await passwordTwice(`Issue from ${info.name} (5/5)`, "Password for the encrypted PEM key, PKCS#12, and JKS files");
+  const confirmed = await vscode.window.showWarningMessage(
+    "The PEM key export is unencrypted, like mkcert output, and will be written with owner-only permissions where supported. PKCS#12 and JKS remain password protected.",
+    { modal: true },
+    "Export private key",
+  );
+  if (confirmed !== "Export private key") return;
+  const outputPassword = await passwordTwice(`Issue from ${info.name} (5/5)`, "Password for the PKCS#12 and JKS files");
   if (!outputPassword) return;
   const freeBase = nextFreeBase(folder.fsPath, baseName);
   const issued = await vscode.window.withProgress(

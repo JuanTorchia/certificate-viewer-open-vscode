@@ -8,12 +8,12 @@ All notable changes to CertView are documented here.
 
 ### Added
 - *CertView: Local Development CA...* creates a clearly named per-user/per-host CA in VS Code's CertView configuration directory, with its RSA-3072 private key encrypted as PKCS#8 using AES-256.
-- Issue EC P-256 development certificates for `localhost`, multiple DNS names, wildcards, IPv4 and IPv6 SANs. Validity is configurable up to 825 days; each issue exports an encrypted PEM key, PEM certificate, PKCS#12 and JKS without overwriting files.
+- Issue EC P-256 development certificates for `localhost`, multiple DNS names, wildcards, IPv4 and IPv6 SANs. Validity is configurable up to 825 days; each issue exports a PEM key, PEM certificate, password-protected PKCS#12 and JKS without overwriting files. The UI explicitly warns that the mkcert-style PEM key is unencrypted.
 - Explicit CA trust management for Linux (`update-ca-certificates` or `update-ca-trust`), macOS (`security`), Windows (`certutil`) and a chosen JDK `cacerts`. CertView always displays the exact install or uninstall command in a modal confirmation before opening it in a visible terminal.
 - OpenSSL and keytool interoperability tests validate issued chains and every export format.
 
 ### Security
-- CA and leaf private keys are encrypted at rest, passwords are not persisted or logged, private files use owner-only permissions where supported, and trust stores are never changed silently.
+- CA private keys are encrypted at rest, passwords are not persisted or logged, private files use owner-only permissions where supported, and trust stores are never changed silently. Unencrypted PEM leaf-key export requires an explicit warning confirmation.
 
 ## 0.10.0 - 2026-12-05
 

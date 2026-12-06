@@ -172,8 +172,10 @@ Three commands in the Command Palette and the Explorer context menu:
   `CertView Local Dev CA <user>@<host>` in VS Code's CertView configuration
   directory with an AES-256-encrypted private key. It issues EC P-256
   certificates for `localhost`, multiple DNS names, wildcards, IPv4 and IPv6
-  SANs with configurable validity up to 825 days, exporting an encrypted PEM
-  key, PEM certificate, PKCS#12 and JKS without overwriting files.
+  SANs with configurable validity up to 825 days, exporting a PEM key, PEM
+  certificate, password-protected PKCS#12 and JKS without overwriting files.
+  The mkcert-style PEM key is unencrypted, so CertView requires a separate
+  warning confirmation and writes it with owner-only permissions where supported.
   Install/uninstall supports Linux (`update-ca-certificates`/`update-ca-trust`),
   macOS (`security`), Windows (`certutil`) and a chosen JDK `cacerts`. CertView
   shows the exact command in a modal confirmation before opening it in a

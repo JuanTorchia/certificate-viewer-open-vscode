@@ -157,7 +157,7 @@ export function issueLocalCertificate(
   });
   const certificateDer = signedCertificate(tbs, signatureAlgorithm, caPrivateKey, "sha256");
   const certificatePem = pem("CERTIFICATE", certificateDer);
-  const privateKeyPem = privateKey.export({ type: "pkcs8", format: "pem", cipher: "aes-256-cbc", passphrase: outputPassword }).toString();
+  const privateKeyPem = privateKey.export({ type: "pkcs8", format: "pem" }).toString();
   const chain = [certificateDer, caCertificate.raw];
   const pkcs12 = buildPkcs12Entries([{ alias: commonName, certificateDers: chain, privateKey }], outputPassword);
   const jks = ManagedKeystore.create("JKS");

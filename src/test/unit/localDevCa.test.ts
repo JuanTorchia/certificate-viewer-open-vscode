@@ -32,7 +32,7 @@ suite("Local development CA", function () {
     assert.match(leaf.subjectAltName!, /DNS:\*\.dev\.example\.test/);
     assert.match(leaf.subjectAltName!, /IP Address:127\.0\.0\.1/);
     assert.match(leaf.subjectAltName!, /IP Address:0:0:0:0:0:0:0:1|IP Address:::1/);
-    assert.match(issued.privateKeyPem, /BEGIN ENCRYPTED PRIVATE KEY/);
+    assert.match(issued.privateKeyPem, /BEGIN PRIVATE KEY/);
 
     const leafPath = path.join(directory, "leaf.pem");
     const p12Path = path.join(directory, "leaf.p12");
