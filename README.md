@@ -161,13 +161,23 @@ PKCS#12 (`.p12`, `.pfx`), JKS and JCEKS keystores (`.jks`, `.jceks`, `.keystore`
 
 Stores without a password open directly. Otherwise CertView asks for the password, and after a successful open offers to **remember** it. Remembered passwords are kept only in VS Code's secret storage (the operating system keychain), keyed by file, and only when you choose *Remember*. A remembered password that stops working is forgotten and you are asked again; **Forget saved password** in the viewer removes it.
 
-## Tools: convert, generate, compare
+## Tools: convert, generate, compare, local CA
 
 Three commands in the Command Palette and the Explorer context menu:
 
 - **CertView: Convert to PEM** — writes the certificates of a keystore (PKCS#12, JKS, JCEKS), a DER certificate, or a PKCS#7 bundle to `<name>.pem` next to the source and opens it. Duplicates are dropped; private keys are never exported. A file that is already PEM gets a message instead.
 - **CertView: Generate Self-Signed Certificate...** — asks for the common name, DNS names (wildcards allowed), validity, key type (RSA 2048/3072, EC P-256/P-384), file name, and a PKCS#12 password (twice, at least 6 characters). It writes `<name>.p12` (certificate and private key, password protected) and `<name>.pem` (certificate only) next to the selected file or folder. The key is generated locally, exists only inside the PKCS#12, and is never shown. The certificate is X.509 v3 with Basic Constraints CA:false and Key Usage (both critical), Extended Key Usage serverAuth, the SANs, and a Subject Key Identifier.
 - **CertView: Compare Certificates...** — select two files in the Explorer (or pick them), choose a certificate when a file holds several, and VS Code's diff editor shows the two certificates field by field, titled with how many fields differ — handy to see exactly what a renewal changed.
+- **CertView: Local Development CA...** — creates
+  `CertView Local Dev CA <user>@<host>` in VS Code's CertView configuration
+  directory with an AES-256-encrypted private key. It issues EC P-256
+  certificates for `localhost`, multiple DNS names, wildcards, IPv4 and IPv6
+  SANs with configurable validity up to 825 days, exporting an encrypted PEM
+  key, PEM certificate, PKCS#12 and JKS without overwriting files.
+  Install/uninstall supports Linux (`update-ca-certificates`/`update-ca-trust`),
+  macOS (`security`), Windows (`certutil`) and a chosen JDK `cacerts`. CertView
+  shows the exact command in a modal confirmation before opening it in a
+  visible terminal, so trust is never installed silently.
 
 The tools never overwrite a file: when `name.pem` exists they write `name-2.pem`, then `name-3.pem`.
 
@@ -294,6 +304,12 @@ exported or converted.
 **Rate / report issues** — if CertView helps you, [leave a review on the Marketplace](https://marketplace.visualstudio.com/items?itemName=gmm.certview&ssr=false#review-details); bugs and gaps go to [GitHub issues](https://github.com/JuanTorchia/certificate-viewer-open-vscode/issues).
 
 ## Release Notes
+
+### 0.11.0
+
+- Local development CA with encrypted key storage; DNS, wildcard and IP SAN
+  issuance; encrypted PEM, PKCS#12 and JKS exports; and explicitly confirmed
+  OS/JDK trust install and uninstall commands.
 
 ### 0.10.0
 
