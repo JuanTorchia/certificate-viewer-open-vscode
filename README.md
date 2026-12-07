@@ -77,7 +77,7 @@ Hovering one shows the subject, issuer, validity (warning within `certview.warni
 CertView recognises `cert-manager.io/v1` `Certificate`, `Issuer`,
 `ClusterIssuer`, and `CertificateRequest` resources. The bundled schema is
 generated reproducibly from the official cert-manager v1.21.3 CRDs, so the Red
-Hat YAML extension (installed as a dependency) provides field completion,
+Hat YAML extension (installed with CertView as an extension pack) provides field completion,
 validation, and field documentation without downloading a schema at runtime.
 Hovering a resource summarizes the SANs, validity, key, rotation policy, and
 issuer that will be requested. `CertificateRequest` is intentionally hover-only.
