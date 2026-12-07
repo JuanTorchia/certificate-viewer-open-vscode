@@ -1,0 +1,43 @@
+# From cert-manager/cert-manager v1.21.3 test/fixtures/cert-manager-resources.yaml
+# Copyright 2021 The cert-manager Authors. Licensed under Apache-2.0.
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: selfsigned-issuer
+  namespace: default
+  labels:
+    test: first
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: test1
+  namespace: default
+  labels:
+    test: first
+spec:
+  dnsNames:
+    - example.com
+  issuerRef:
+    group: cert-manager.io
+    kind: Issuer
+    name: selfsigned-issuer
+  secretName: test1
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: test2
+  namespace: default
+  labels:
+    test: second
+spec:
+  dnsNames:
+    - example.com
+  issuerRef:
+    group: cert-manager.io
+    kind: Issuer
+    name: selfsigned-issuer
+  secretName: test2

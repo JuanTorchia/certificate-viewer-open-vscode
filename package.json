@@ -1,8 +1,8 @@
 {
   "name": "certview",
   "displayName": "CertView: X.509 Certificate Inspector",
-  "description": "Inspect X.509 certificates and keystores, create an encrypted local development CA, and issue localhost/DNS/IP certificates locally in VS Code. No telemetry.",
-  "version": "0.11.0",
+  "description": "Inspect X.509 certificates and keystores, validate cert-manager resources, and issue local development certificates in VS Code. No telemetry.",
+  "version": "0.12.0",
   "publisher": "gmm",
   "license": "MIT",
   "packageManager": "pnpm@9.15.9",
@@ -32,7 +32,6 @@
   "keywords": [
     "x509",
     "certificate",
-    "certificates",
     "tls",
     "ssl",
     "pki",
@@ -51,7 +50,6 @@
     "openssl",
     "security",
     "devtools",
-    "p12",
     "keystore",
     "certificate-chain",
     "expiry",
@@ -59,10 +57,15 @@
     "fingerprint",
     "pkcs10",
     "pkcs8",
-    "lint"
+    "lint",
+    "cert-manager",
+    "kubernetes"
   ],
   "activationEvents": [
     "onStartupFinished"
+  ],
+  "extensionPack": [
+    "redhat.vscode-yaml"
   ],
   "main": "./out/extension.js",
   "contributes": {
@@ -283,6 +286,15 @@
         "path": "./syntaxes/pem.tmLanguage.json"
       }
     ],
+    "yamlValidation": [
+      {
+        "fileMatch": [
+          "*.yaml",
+          "*.yml"
+        ],
+        "url": "./catalog/cert-manager/v1.21.3/schema.json"
+      }
+    ],
     "configuration": {
       "title": "CertView",
       "properties": {
@@ -371,7 +383,8 @@
     "typescript": "^6.0.3"
   },
   "dependencies": {
-    "node-forge": "^1.4.4"
+    "node-forge": "^1.4.4",
+    "yaml": "^2.9.1"
   },
   "pnpm": {
     "overrides": {

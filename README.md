@@ -47,6 +47,7 @@ Double-click any certificate file and instantly see:
 - **ASN.1 view** — *Show ASN.1 structure* on every certificate, CSR, and CRL, with OID names and decoded extension values
 - **Opened by content** — a certificate, CSR, or CRL saved as `.txt`, `.key`, or without an extension gets an *Open in CertView* code lens
 - **Embedded certificates** — hover and an *Inspect certificate* code lens on PEM blocks in any file and on `tls.crt`/`ca.crt` values of Kubernetes Secrets and Helm values
+- **cert-manager validation** — CRD completion and hover plus workspace diagnostics for Certificates and ACME, CA, and SelfSigned issuers in YAML and Helm
 - **Inspect Selection** — decode a certificate you selected or copied (PEM, PEM without headers, base64 DER, a Kubernetes `tls.crt` value, a JSON string with `\n`) without saving it to a file
 - **Fetch Certificate Chain from Host** — connect to `host[:port]`, see the chain the server sends, whether it is trusted and matches the name, and save it as a PEM bundle
 - **PEM syntax highlighting** — `BEGIN`/`END` boundaries and base64 bodies are colored when a `.pem` file is opened as text
@@ -70,6 +71,31 @@ Certificates embedded in other files are recognised where they sit:
 - **Base64 values** of `tls.crt`, `ca.crt` and `caBundle` keys — Kubernetes `Secret` manifests (YAML or JSON), Helm values, webhook configurations — whether they hold DER or base64-encoded PEM
 
 Hovering one shows the subject, issuer, validity (warning within `certview.warningDaysBeforeExpiry` days), SANs and SHA-256 fingerprint; an **Inspect certificate** code lens above it shows the name and expiry and opens it in the viewer as a read-only in-memory document. Only values that decode to a well-formed DER X.509 certificate count, so other base64 is ignored, and private keys are never decoded: `tls.key` gets nothing. Documents over 5 MB are skipped and at most 100 places per document are reported. Turn it off with `certview.embeddedCertificates.enabled`.
+
+## cert-manager YAML and Helm validation
+
+CertView recognises `cert-manager.io/v1` `Certificate`, `Issuer`,
+`ClusterIssuer`, and `CertificateRequest` resources. The bundled schema is
+generated reproducibly from the official cert-manager v1.21.3 CRDs, so the Red
+Hat YAML extension (installed as a dependency) provides field completion,
+validation, and field documentation without downloading a schema at runtime.
+Hovering a resource summarizes the SANs, validity, key, rotation policy, and
+issuer that will be requested. `CertificateRequest` is intentionally hover-only.
+
+The **Problems** panel reports:
+
+- `issuerRef` values whose Issuer or ClusterIssuer is absent from the workspace
+- empty certificate names and SANs that do not cover Ingress or Gateway hosts using the same `secretName`
+- invalid or very short `duration` / `renewBefore` values
+- RSA keys below 2048 bits, unsupported algorithms or ECDSA sizes, and explicit `rotationPolicy: Never`
+- HTTP-01 solvers without one ingress selector, credential-less Cloudflare/Akamai/DigitalOcean DNS-01 solvers, and missing CA signing Secrets
+
+ACME, CA, and SelfSigned issuers receive semantic validation; other issuer
+types still receive CRD completion and hover. Dynamic Helm values are never
+reported as missing workspace references, and missing-reference checks are
+suppressed when the workspace YAML scan exceeds 1,000 files. The catalog
+generator and input hashes are under `scripts/update-cert-manager-catalog.cjs`
+and `catalog/cert-manager/`.
 
 ## Inspect a selection or the clipboard
 
@@ -306,6 +332,13 @@ exported or converted.
 **Rate / report issues** — if CertView helps you, [leave a review on the Marketplace](https://marketplace.visualstudio.com/items?itemName=gmm.certview&ssr=false#review-details); bugs and gaps go to [GitHub issues](https://github.com/JuanTorchia/certificate-viewer-open-vscode/issues).
 
 ## Release Notes
+
+### 0.12.0
+
+- cert-manager v1 Certificate, Issuer, ClusterIssuer, and read-only
+  CertificateRequest support in YAML/Helm: official-CRD completion and hover,
+  issuance previews, and conservative workspace diagnostics for references,
+  TLS hosts, renewal, keys, rotation, ACME solvers, and CA Secrets.
 
 ### 0.11.0
 
