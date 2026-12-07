@@ -1,0 +1,56 @@
+# Exact Issuer examples from cert-manager/website commit
+# 471e7bb49cb1d495a643d3bd16f7e6f626bcabee, plus the official tutorial Ingress.
+# https://github.com/cert-manager/website/tree/471e7bb49cb1d495a643d3bd16f7e6f626bcabee/content/docs/tutorials/acme/example
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: letsencrypt-staging
+spec:
+  acme:
+    server: https://acme-staging-v02.api.letsencrypt.org/directory
+    email: user@example.com
+    profile: tlsserver
+    privateKeySecretRef:
+      name: letsencrypt-staging
+    solvers:
+      - http01:
+          ingress:
+            ingressClassName: nginx
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: letsencrypt-prod
+spec:
+  acme:
+    server: https://acme-v02.api.letsencrypt.org/directory
+    email: user@example.com
+    profile: tlsserver
+    privateKeySecretRef:
+      name: letsencrypt-prod
+    solvers:
+      - http01:
+          ingress:
+            ingressClassName: nginx
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: kuard
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts:
+        - example.example.com
+      secretName: quickstart-example-tls
+  rules:
+    - host: example.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: kuard
+                port:
+                  number: 80
