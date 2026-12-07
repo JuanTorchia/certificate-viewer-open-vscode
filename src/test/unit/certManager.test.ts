@@ -97,8 +97,9 @@ spec:
   issuerRef: { name: internal }
 `;
     const resource = parseCertManagerResources(text)[0];
-    assert.ok(certManagerHover(resource).includes("api.example.com"));
-    assert.ok(certManagerHover(resource).includes("Read-only request preview"));
+    const hover = certManagerHover(resource);
+    assert.strictEqual(hover.split("\n\n")[1], "Will request a certificate for: `api.example.com`");
+    assert.ok(hover.includes("Read-only request preview"));
     assert.deepStrictEqual(validateCertManagerResources(text, { resources: [resource], complete: true }), []);
   });
 
