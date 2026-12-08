@@ -13,7 +13,7 @@ Think of it as `openssl x509 -text -noout`, `openssl req -text` and `openssl crl
 
 ![Open a PEM file, check expiry and details, and copy the SHA-256 fingerprint](https://raw.githubusercontent.com/JuanTorchia/certificate-viewer-open-vscode/main/docs/images/certview-demo.gif)
 
-Local files are inspected offline, telemetry is not included, and certificate, key, or PKI material is never uploaded. No external tools, OpenSSL install, or account is required. Network access happens only for the TLS host scans you start (or explicitly enable on startup), and sends no application data.
+Local files are inspected offline, CertView does not include telemetry, and it never uploads certificate or key material. Network access is limited to TLS handshakes you start or explicitly enable; no application data is sent.
 
 Built and maintained by [Juan Torchia](https://github.com/JuanTorchia) as part of [GMM Software Solutions](https://gmmhub.net/?utm_source=extension-readme&utm_medium=listing&utm_campaign=listing-links-202611&utm_content=certview-vscode-product). See the [CertView product page](https://gmmhub.net/products/certview-vscode?utm_source=extension-readme&utm_medium=listing&utm_campaign=listing-links-202611&utm_content=certview-vscode-product) for architecture, support boundaries, source, and release links.
 
