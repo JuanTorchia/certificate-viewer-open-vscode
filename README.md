@@ -13,7 +13,7 @@ Think of it as `openssl x509 -text -noout`, `openssl req -text` and `openssl crl
 
 ![Open a PEM file, check expiry and details, and copy the SHA-256 fingerprint](https://raw.githubusercontent.com/JuanTorchia/certificate-viewer-open-vscode/main/docs/images/certview-demo.gif)
 
-It works offline, does not include telemetry, and does not send certificate, key, or PKI material outside your machine. No external tools, OpenSSL install, account, or network access required.
+Local files are inspected offline, telemetry is not included, and certificate, key, or PKI material is never uploaded. No external tools, OpenSSL install, or account is required. Network access happens only for the TLS host scans you start (or explicitly enable on startup), and sends no application data.
 
 Built and maintained by [Juan Torchia](https://github.com/JuanTorchia) as part of [GMM Software Solutions](https://gmmhub.net/?utm_source=extension-readme&utm_medium=listing&utm_campaign=listing-links-202611&utm_content=certview-vscode-product). See the [CertView product page](https://gmmhub.net/products/certview-vscode?utm_source=extension-readme&utm_medium=listing&utm_campaign=listing-links-202611&utm_content=certview-vscode-product) for architecture, support boundaries, source, and release links.
 
@@ -50,6 +50,7 @@ Double-click any certificate file and instantly see:
 - **cert-manager validation** — CRD completion and hover plus workspace diagnostics for Certificates and ACME, CA, and SelfSigned issuers in YAML and Helm
 - **Inspect Selection** — decode a certificate you selected or copied (PEM, PEM without headers, base64 DER, a Kubernetes `tls.crt` value, a JSON string with `\n`) without saving it to a file
 - **Fetch Certificate Chain from Host** — connect to `host[:port]`, see the chain the server sends, whether it is trusted and matches the name, and save it as a PEM bundle
+- **Remote Hosts Radar** — validate `certview-hosts.yaml` and scan its TLS endpoints into an urgency-sorted table with expiry, hostname, chain, self-signed, and weak-key status
 - **PEM syntax highlighting** — `BEGIN`/`END` boundaries and base64 bodies are colored when a `.pem` file is opened as text
 - **Keystore manager** — create and edit JKS/PKCS#12 stores, import/export entries, change aliases and passwords, convert formats, generate a self-signed certificate or CSR, and compare entries; all offline and free
 
@@ -120,6 +121,34 @@ Only base64 that decodes to a well-formed DER X.509 certificate counts, so rando
 The chain summary shows the order leaf → root, validity and days to expiry for each certificate, and the PEM bundle review findings apply as for files. Untrusted chains and name mismatches are reported, not refused, so broken servers can be inspected; nothing is sent to the server beyond the TLS handshake. Errors are explicit: DNS failure, connection refused, a 10-second timeout, and ports that do not speak TLS.
 
 Limits: the chain is the one Node reports, ordered by issuer; when the root is in the trust store, Node appends it even if the server did not send it. STARTTLS (SMTP, IMAP, LDAP, Postgres) is not supported, and the connection is direct: the `http.proxy` setting and proxy environment variables are not used, so behind a proxy that blocks direct connections the fetch fails.
+
+## Remote Hosts Radar
+
+Keep the TLS endpoints a workspace depends on in `certview-hosts.yaml`, then run
+**CertView: Scan Hosts** from the Command Palette. Comments, shorthand
+`host:port` entries, and object entries with optional SNI and labels are
+supported:
+
+```yaml
+# Production endpoints
+hosts:
+  - api.example.com:443
+  - host: 10.0.0.12
+    port: 8443
+    sni: internal-api.example.com
+    label: Internal API
+```
+
+The urgency-sorted table shows host, subject, issuer, days to expiry, and
+status. It flags expired and soon-expiring leaf certificates, hostname
+mismatches, incomplete chains, self-signed leaves, and weak keys. Malformed
+manifest entries appear in the **Problems** panel before a scan.
+
+Remote scans use a configurable timeout and parallel limit (10 seconds and four
+connections by default). They are direct and send only the TLS handshake: no
+HTTP, proxy negotiation, STARTTLS, revocation lookup, telemetry, or other
+application data is sent. `certview.remoteHosts.scanOnStartup` optionally
+rescans when the workspace opens and is disabled by default.
 
 ## Certificate chains
 
@@ -288,13 +317,16 @@ CertView is open to focused contributions in parsing, diagnostics, webview UX, t
 | `certview.bundleReview.enabled` | `true` | Review PEM bundles and same-named certificate/key pairs: private key match, chain order (with a reorder quick fix), and missing intermediate |
 | `certview.embeddedCertificates.enabled` | `true` | Hover and *Inspect certificate* code lens on certificates embedded in text files (PEM blocks, Secret `tls.crt`/`ca.crt` values) |
 | `certview.radar.scanOnStartup` | `true` | Run the Certificate Radar when VS Code starts and notify about expired or expiring certificates |
+| `certview.remoteHosts.scanOnStartup` | `false` | Scan the first `certview-hosts.yaml` when VS Code starts; opt in because it makes outbound TLS connections |
+| `certview.remoteHosts.parallelLimit` | `4` | Maximum number of remote TLS handshakes run in parallel (1–16) |
+| `certview.remoteHosts.timeoutSeconds` | `10` | Timeout for each remote TLS handshake (1–60 seconds) |
 | `certview.ratingPrompt.enabled` | `true` | Occasionally ask for a Marketplace rating after regular use (at most twice) |
 
 ## Requirements
 
 - VS Code 1.85 or later
 - Maintainer guidance for VS Code and Node baseline changes is documented in [CONTRIBUTING.md](CONTRIBUTING.md#compatibility-policy)
-- Works offline, no telemetry. The only network access is *Fetch Certificate Chain from Host*, which you start, and it connects directly (no proxy) to the host you enter
+- Local files are inspected offline and there is no telemetry. Network access is limited to direct TLS handshakes from *Fetch Certificate Chain from Host* and *Scan Hosts*; automatic host scanning is opt-in
 - Files larger than 5 MiB are refused before parsing to protect the VS Code extension host from unbounded certificate, PKCS#7, or PKCS#12 processing
 
 ## Security and validation notes
@@ -332,6 +364,10 @@ exported or converted.
 **Rate / report issues** — if CertView helps you, [leave a review on the Marketplace](https://marketplace.visualstudio.com/items?itemName=gmm.certview&ssr=false#review-details); bugs and gaps go to [GitHub issues](https://github.com/JuanTorchia/certificate-viewer-open-vscode/issues).
 
 ## Release Notes
+
+### 0.13.0
+
+- Remote Hosts Radar: validate a commented `certview-hosts.yaml` manifest and scan its endpoints into an urgency-sorted table with subject, issuer, days to expiry, hostname, chain, self-signed, and weak-key status. Direct scans default to four parallel TLS handshakes and a 10-second timeout; optional startup scanning is disabled by default.
 
 ### 0.12.0
 

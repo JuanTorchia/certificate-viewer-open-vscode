@@ -2,6 +2,15 @@
 
 All notable changes to CertView are documented here.
 
+## 0.13.0 - 2026-12-08
+
+### Added
+
+- **CertView: Scan Hosts** reads a commented `certview-hosts.yaml` workspace manifest with `host:port` entries and optional SNI and labels, then opens an urgency-sorted Remote Hosts Radar table.
+- Results show host, subject, issuer, days to expiry, and expired, expires-within-30-days, hostname-mismatch, incomplete-chain, self-signed, and weak-key statuses. A status-bar summary links back to the scan.
+- Problems diagnostics flag malformed manifests before scanning. The parallel limit and per-host timeout are configurable; defaults are four direct handshakes and 10 seconds. No HTTP, proxy, STARTTLS, telemetry, or other application data is sent.
+- Optional `certview.remoteHosts.scanOnStartup` rescans the first manifest when the workspace opens; it is disabled by default because it creates outbound connections.
+
 ## 0.12.0 - 2026-12-07
 
 ### Added

@@ -14,6 +14,7 @@ import { EmbeddedCertificatesProvider } from "./providers/embeddedCertificates";
 import { registerKeystoreCommands } from "./tools/keystoreCommands";
 import { registerLocalDevCaCommands } from "./tools/localDevCaCommands";
 import { CertManagerProvider } from "./providers/certManager";
+import { RemoteHostsController } from "./radar/remoteHosts";
 
 export function activate(context: vscode.ExtensionContext): void {
   const lintWorker = new LintWorkerClient(vscode.Uri.joinPath(context.extensionUri, "out", "workers", "lintWorker.js").fsPath);
@@ -44,6 +45,7 @@ export function activate(context: vscode.ExtensionContext): void {
   context.subscriptions.push(treeView, treeProvider);
 
   CertificateRadar.register(context, parsedDocumentCache, lintWorker);
+  RemoteHostsController.register(context, vscode);
   registerToolCommands(context, parsedDocumentCache, lintWorker);
   registerKeystoreCommands(context);
   registerLocalDevCaCommands(context);

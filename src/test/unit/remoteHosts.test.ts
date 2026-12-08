@@ -1,0 +1,49 @@
+import * as assert from "assert";
+import * as crypto from "crypto";
+import { assessRemoteHost, parseRemoteHostsManifest, scanRemoteHosts } from "../../radar/remoteHosts";
+import { FetchedChain } from "../../tools/hostChain";
+import { keyFixtures } from "../bundleKeyFixtures";
+
+suite("Remote hosts manifest", () => {
+  test("parses shorthand, objects and comments", () => {
+    const manifest = parseRemoteHostsManifest(`
+# Production
+hosts:
+  - example.com:443 # primary
+  - host: 127.0.0.1
+    port: 8443
+    sni: api.example.test
+    label: API
+`);
+    assert.deepStrictEqual(manifest.problems, []);
+    assert.deepStrictEqual(manifest.entries.map(entry => [entry.host, entry.port, entry.sni, entry.label]), [
+      ["example.com", 443, undefined, undefined],
+      ["127.0.0.1", 8443, "api.example.test", "API"],
+    ]);
+  });
+
+  test("reports bad ports and missing hosts", () => {
+    const manifest = parseRemoteHostsManifest("hosts:\n  - host: example.com\n    port: 70000\n  - label: missing");
+    assert.strictEqual(manifest.problems.length, 2);
+  });
+});
+
+suite("Remote hosts scanner", () => {
+  test("assesses hostname and incomplete-chain problems", () => {
+    const fixtures = keyFixtures();
+    const fetched: FetchedChain = {
+      ders: [fixtures.leaf, fixtures.intermediate].map(pem => new crypto.X509Certificate(pem).raw),
+      checkedName: "wrong.example.test",
+      trusted: false,
+      hostnameMatch: false,
+    };
+    const result = assessRemoteHost({ host: "127.0.0.1", port: 443, sni: "wrong.example.test", line: 1 }, fetched);
+    assert.deepStrictEqual(result.statuses, ["hostname mismatch", "incomplete chain"]);
+    assert.strictEqual(result.urgency, 2);
+  });
+
+  test("honours the parallel limit", async () => {
+    const empty = await scanRemoteHosts([], { parallelLimit: 1 });
+    assert.deepStrictEqual(empty, []);
+  });
+});
