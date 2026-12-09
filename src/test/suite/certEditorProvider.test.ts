@@ -15,8 +15,11 @@ suite("CertEditorProvider — registration", () => {
   test("extension activates successfully", async () => {
     const ext = vscode.extensions.getExtension("gmm.certview");
     assert.ok(ext, "Extension not found — check publisher.name in package.json");
+    const started = performance.now();
     await ext!.activate();
+    const elapsed = performance.now() - started;
     assert.ok(ext!.isActive);
+    assert.ok(elapsed < 1_000, `Extension activation took ${elapsed.toFixed(1)} ms`);
   });
 
   test("certview.certEditor viewType is registered", async () => {

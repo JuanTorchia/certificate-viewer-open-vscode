@@ -2,6 +2,18 @@
 
 All notable changes to CertView are documented here.
 
+## 0.14.1 - 2026-12-09
+
+### Fixed
+
+- Open binary DER CRLs and PKCS#10 requests instead of reporting them as unsupported keys.
+- Verify parser compatibility on Node 18 and exercise both the minimum supported VS Code 1.85.0 and the latest VS Code in CI.
+- Keep the integration-test runner compatible with the minimum VS Code extension host so that its compatibility checks actually execute.
+
+### Tests
+
+- Run 124 pinned public certificate, PKCS#7, CRL, CSR, PKCS#12, JKS, Kubernetes, and cert-manager files through the parser and linter in CI, including a greater-than-5,000-line performance regression.
+
 ## 0.14.0 - 2026-12-09
 
 ### Added

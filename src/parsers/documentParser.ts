@@ -4,7 +4,7 @@ import * as forge from "node-forge";
 import { splitPemBlocks, isPemContent, isDerBuffer, detectFormat } from "./pemParser";
 import { parseCertificateFile } from "./certParser";
 import { extractCertsFromPkcs7 } from "./pkcs7Parser";
-import { parseCsrFile } from "./csrParser";
+import { parseCsrDer, parseCsrFile } from "./csrParser";
 import { parseKeyFile, parseKeyPemBlocks } from "./keyParser";
 import { ParsedDocument } from "../models/parsedDocument";
 import { assertWithinInputLimit } from "./limits";
@@ -38,6 +38,17 @@ export function parseDocument(raw: Uint8Array, filename: string): ParsedDocument
     if ([".p7b", ".p7c", ".p7"].includes(ext) && isDerBuffer(raw)) {
       const pems = extractCertsFromPkcs7(raw);
       return { type: "certificates", items: pems.flatMap(pem => parseCertificateFile(pem)) };
+    }
+
+    if ([".csr", ".req"].includes(ext) && isDerBuffer(raw)) {
+      return { type: "csr", items: [parseCsrDer(raw)] };
+    }
+
+    // DER CRLs also start with an ASN.1 SEQUENCE. Route them before the
+    // generic DER certificate/key fallback so a valid binary .crl is not
+    // reported as an unsupported key.
+    if (ext === ".crl" && isDerBuffer(raw)) {
+      return crlDocument(Buffer.from(raw));
     }
 
     if (ext !== ".der" && !isDerBuffer(raw)) {
@@ -122,6 +133,10 @@ function parseCrlPem(text: string): ParsedDocument {
     throw new Error("No X509 CRL block found.");
   }
   const der = Buffer.from(blocks[0].base64, "base64");
+  return crlDocument(der, blocks[0].pem);
+}
+
+function crlDocument(der: Buffer, rawPem: string = pemBlock("X509 CRL", der)): ParsedDocument {
   const parsed = parseCrlDer(der);
   return {
     type: "crl",
@@ -133,8 +148,13 @@ function parseCrlPem(text: string): ParsedDocument {
     crlNumber: parsed.crlNumber,
     authorityKeyIdentifier: parsed.authorityKeyIdentifier,
     fingerprints: { sha1: fingerprint(der, "sha1"), sha256: fingerprint(der, "sha256") },
-    rawPem: blocks[0].pem,
+    rawPem,
   };
+}
+
+function pemBlock(type: string, der: Buffer): string {
+  const body = der.toString("base64").match(/.{1,64}/g)?.join("\n") ?? "";
+  return `-----BEGIN ${type}-----\n${body}\n-----END ${type}-----`;
 }
 
 function parseCrlDer(der: Buffer): { issuer: string; thisUpdate: string; nextUpdate: string; revokedCount: number; signatureAlgorithm?: string; crlNumber?: string; authorityKeyIdentifier?: string } {

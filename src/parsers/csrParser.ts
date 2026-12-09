@@ -40,6 +40,14 @@ export function parseCsrFile(content: string): CsrInfo[] {
   return blocks.map(b => parseSingleCsr(b.pem, b.base64));
 }
 
+/** Parses a binary PKCS#10 request from DER bytes. */
+export function parseCsrDer(content: Uint8Array): CsrInfo {
+  const base64 = Buffer.from(content).toString("base64");
+  const body = base64.match(/.{1,64}/g)?.join("\n") ?? "";
+  const pem = `-----BEGIN CERTIFICATE REQUEST-----\n${body}\n-----END CERTIFICATE REQUEST-----`;
+  return parseSingleCsr(pem, base64);
+}
+
 function parseSingleCsr(pem: string, base64: string): CsrInfo {
   // Node.js doesn't expose a CSR API, so we parse the ASN.1 structure minimally.
   // The CSR (PKCS#10) DER structure:

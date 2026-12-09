@@ -11,6 +11,7 @@ import * as crypto from "crypto";
 import * as fs from "fs";
 import * as path from "path";
 import { parseDocument } from "../../parsers/documentParser";
+import { splitPemBlocks } from "../../parsers/pemParser";
 import { CertificateInfo, getCertificateStatus } from "../../models/certificate";
 
 const FIXTURES = path.resolve(__dirname, "../fixtures/certs");
@@ -155,6 +156,16 @@ suite("parseDocument — usuario abre .crl", () => {
     assert.ok(doc.revokedCount >= 0);
     assert.ok(doc.signatureAlgorithm);
     assert.match(doc.fingerprints?.sha256 ?? "", /^[A-F0-9:]+$/);
+  });
+
+  test("CRL DER binaria se abre y conserva una representación PEM exportable", () => {
+    const block = splitPemBlocks(load("test.crl").toString("utf8"))[0];
+    const doc = parseDocument(Buffer.from(block.base64, "base64"), "revocations.crl");
+    assert.strictEqual(doc.type, "crl");
+    if (doc.type !== "crl") return;
+    assert.ok(doc.issuer.includes("Test CA"));
+    assert.ok(doc.rawPem.startsWith("-----BEGIN X509 CRL-----"));
+    assert.ok(doc.rawPem.endsWith("-----END X509 CRL-----"));
   });
 });
 

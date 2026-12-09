@@ -74,7 +74,8 @@ suite("revocation checker", function () {
       assert.strictEqual(ocsp.status, "good"); assert.strictEqual(ocsp.method, "OCSP");
 
       leafInfo.extensions.splice(leafInfo.extensions.findIndex(item => item.oid === "1.3.6.1.5.5.7.1.1"), 1);
-      const revoked = (await checkChainRevocation([{ ...leafInfo, fingerprints: { ...leafInfo.fingerprints, sha256: leafInfo.fingerprints.sha256.replace(/.$/, "0") } }, issuerInfo]))[0];
+      const replacement = leafInfo.fingerprints.sha256.endsWith("0") ? "1" : "0";
+      const revoked = (await checkChainRevocation([{ ...leafInfo, fingerprints: { ...leafInfo.fingerprints, sha256: leafInfo.fingerprints.sha256.replace(/.$/, replacement) } }, issuerInfo]))[0];
       assert.strictEqual(revoked.status, "revoked"); assert.strictEqual(revoked.method, "CRL");
     } finally {
       await new Promise<void>(resolve => server.close(() => resolve()));

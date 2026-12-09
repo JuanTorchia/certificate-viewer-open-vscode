@@ -15,6 +15,7 @@ out/**/*.map
 testcerts/**
 node_modules/**
 scripts/**
+build/**
 images/icon.svg
 images/preview-*.png
 docs/**

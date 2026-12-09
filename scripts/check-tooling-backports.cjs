@@ -2,12 +2,16 @@
 const { readdirSync } = require('node:fs');
 const { resolve } = require('node:path');
 const { spawnSync } = require('node:child_process');
-const entries = readdirSync('node_modules/.pnpm').filter(name => name.startsWith('minimatch@11.0.10'));
-if (entries.length !== 1) throw new Error('Review the minimatch security floor after dependency changes');
-const location = resolve('node_modules/.pnpm', entries[0], 'node_modules/minimatch');
-for (const format of ['commonjs', 'esm']) {
-  const file = resolve(location, 'dist', format, 'index.js');
-  const child = spawnSync(process.execPath, ['--max-old-space-size=128', '-e', `
+const entries = readdirSync('node_modules/.pnpm').filter(name => {
+  const match = /^minimatch@11\.0\.(\d+)(?:_|$)/.exec(name);
+  return match !== null && Number(match[1]) >= 10;
+});
+if (entries.length === 0) throw new Error('Review the minimatch security floor after dependency changes');
+for (const entry of entries) {
+  const location = resolve('node_modules/.pnpm', entry, 'node_modules/minimatch');
+  for (const format of ['commonjs', 'esm']) {
+    const file = resolve(location, 'dist', format, 'index.js');
+    const child = spawnSync(process.execPath, ['--max-old-space-size=128', '-e', `
     const assert = require('node:assert/strict');
     const { pathToFileURL } = require('node:url');
     (async () => {
@@ -27,7 +31,8 @@ for (const format of ['commonjs', 'esm']) {
       const escapedComment = new Minimatch(escape('#notes.md'));
       assert.equal(escapedComment.match('#notes.md'), true);
     })().catch(error => { console.error(error); process.exitCode = 1; });
-  `], { timeout: 5000, maxBuffer: 16 * 1024, encoding: 'utf8' });
-  if (child.error || child.status !== 0) throw new Error(`${format}: ${child.error || child.stderr}`);
+    `], { timeout: 5000, maxBuffer: 16 * 1024, encoding: 'utf8' });
+    if (child.error || child.status !== 0) throw new Error(`${entry} ${format}: ${child.error || child.stderr}`);
+  }
 }
 console.log('Verified minimatch CommonJS/ESM matching APIs and advisory fixes');

@@ -39,6 +39,11 @@ jobs:
       - name: Compile
         run: pnpm compile
 
+      - name: Fetch pinned public interoperability corpus
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: pnpm corpus:fetch
+
       - name: Lint
         run: pnpm lint
 
@@ -46,9 +51,16 @@ jobs:
         run: pnpm marketplace:audit
 
       - name: Unit Tests (no Electron)
+        env:
+          CERTVIEW_CORPUS_DIR: build/corpus
         run: node ./out/test/unit/index.js
 
-      - name: Integration Tests (Electron)
+      - name: Integration Tests (latest VS Code)
+        run: xvfb-run -a pnpm test
+
+      - name: Integration Tests (minimum VS Code 1.85.0)
+        env:
+          VSCODE_TEST_VERSION: '1.85.0'
         run: xvfb-run -a pnpm test
 
       - uses: actions/setup-node@v7
