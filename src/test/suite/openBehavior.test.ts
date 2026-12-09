@@ -16,6 +16,7 @@ import { keyFixtures } from "../bundleKeyFixtures";
 import { buildJavaKeystore } from "../javaKeystoreFixtures";
 
 const FIXTURES = path.resolve(__dirname, "../fixtures/certs");
+const EXAMPLES = path.resolve(__dirname, "../../../examples");
 const uri = (f: string): vscode.Uri => vscode.Uri.file(path.join(FIXTURES, f));
 const wait = (ms: number): Promise<void> => new Promise<void>(r => setTimeout(r, ms));
 const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "certview-open-behavior-"));
@@ -136,6 +137,33 @@ suite("Open behavior — user double-click simulation", () => {
   test(".jwk opens as text by default", async () => {
     await openTempAsUser("key.jwk");
     assert.ok(isTempOpenAsText("key.jwk"), ".jwk should stay JSON/text-first unless the user chooses CertView");
+  });
+});
+
+suite("Open behavior — public examples", () => {
+  teardown(async () => {
+    await vscode.commands.executeCommand("workbench.action.closeAllEditors");
+    await wait(200);
+  });
+
+  test("certificate examples open in the CertView custom editor", async () => {
+    for (const relativePath of ["certificates/expired.pem", "certificates/unordered-chain.pem"]) {
+      const exampleUri = vscode.Uri.file(path.join(EXAMPLES, relativePath));
+      await vscode.commands.executeCommand("vscode.open", exampleUri);
+      await wait(600);
+      const tab = vscode.window.tabGroups.activeTabGroup.activeTab;
+      assert.ok(tab?.input instanceof vscode.TabInputCustom && tab.input.viewType === "certview.certEditor", relativePath);
+      await vscode.commands.executeCommand("workbench.action.closeActiveEditor");
+    }
+  });
+
+  test("manifest examples open as ordinary editable documents", async () => {
+    for (const relativePath of ["cert-manager/certificate-with-findings.yaml", "remote-hosts/certview-hosts.yaml"]) {
+      const document = await vscode.workspace.openTextDocument(vscode.Uri.file(path.join(EXAMPLES, relativePath)));
+      await vscode.window.showTextDocument(document);
+      assert.strictEqual(vscode.window.activeTextEditor?.document.uri.fsPath, document.uri.fsPath);
+      await vscode.commands.executeCommand("workbench.action.closeActiveEditor");
+    }
   });
 });
 

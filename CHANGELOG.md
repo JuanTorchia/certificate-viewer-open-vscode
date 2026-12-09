@@ -2,6 +2,17 @@
 
 All notable changes to CertView are documented here.
 
+## 0.14.2 - 2026-12-09
+
+### Documentation
+
+- Add CI-validated public examples for certificate linting, chain review,
+  cert-manager diagnostics, Remote Hosts Radar, and DER/PEM conversion.
+- Add every installation channel, Open VSX badges, a generated settings table,
+  compatibility guidance, and focused troubleshooting to the Marketplace README.
+- Route support questions to Discussions and align issue forms and labels around
+  a single `needs-triage` workflow.
+
 ## 0.14.1 - 2026-12-09
 
 ### Fixed

@@ -48,7 +48,9 @@ jobs:
         run: pnpm lint
 
       - name: Audit Marketplace readiness
-        run: pnpm marketplace:audit
+        run: |
+          pnpm docs:settings:check
+          pnpm marketplace:audit
 
       - name: Unit Tests (no Electron)
         env:

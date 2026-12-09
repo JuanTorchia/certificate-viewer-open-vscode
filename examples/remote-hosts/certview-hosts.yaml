@@ -1,0 +1,8 @@
+# Scanning is explicit and makes direct outbound TLS connections.
+# Replace these documentation-only domains with endpoints you are authorized to test.
+hosts:
+  - example.com:443
+  - host: example.org
+    port: 443
+    sni: example.org
+    label: Example documentation endpoint

@@ -1,0 +1,30 @@
+# Intentionally unsafe configuration for demonstrating CertView diagnostics.
+# This is a synthetic manifest; do not apply it to a cluster.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: api
+  namespace: examples
+spec:
+  secretName: api-tls
+  duration: 30m
+  renewBefore: 30m
+  dnsNames:
+    - other.example.test
+  issuerRef:
+    name: missing-issuer
+  privateKey:
+    algorithm: RSA
+    size: 1024
+    rotationPolicy: Never
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: api
+  namespace: examples
+spec:
+  tls:
+    - secretName: api-tls
+      hosts:
+        - api.example.test

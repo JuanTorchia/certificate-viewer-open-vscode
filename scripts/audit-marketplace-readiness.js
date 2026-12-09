@@ -2,10 +2,22 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const root = path.resolve(__dirname, "..");
-const requiredFiles = ["README.md", "CHANGELOG.md", "LICENSE", "package.json"];
+const requiredFiles = [
+  "README.md",
+  "CHANGELOG.md",
+  "CONTRIBUTING.md",
+  "SECURITY.md",
+  "CODE_OF_CONDUCT.md",
+  "LICENSE",
+  "package.json",
+  "examples/README.md",
+];
 const requiredManifestFields = ["displayName", "description", "repository", "bugs", "homepage", "icon", "keywords", "categories"];
 const requiredReadmePatterns = [
   { name: "Marketplace badge or link", pattern: /marketplace\.visualstudio\.com\/items\?itemName=gmm\.certview/i },
+  { name: "Open VSX install link", pattern: /open-vsx\.org\/extension\/gmm\/certview/i },
+  { name: "JetBrains sibling plugin link", pattern: /plugins\.jetbrains\.com\/plugin\/30727/i },
+  { name: "gmmhub product link", pattern: /gmmhub\.net\/products\/certview-vscode/i },
   { name: "offline positioning", pattern: /\boffline\b/i },
   { name: "no telemetry positioning", pattern: /no telemetry|does not include telemetry|without telemetry/i },
   { name: "installation section", pattern: /^## Install\b/im },
