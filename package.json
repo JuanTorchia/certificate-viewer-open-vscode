@@ -2,7 +2,7 @@
   "name": "certview",
   "displayName": "CertView: X.509 Certificate Inspector",
   "description": "Inspect X.509 certificates, SC-081 lifetime, revocation and keystores locally; validate cert-manager resources. No telemetry.",
-  "version": "0.14.1",
+  "version": "0.14.2",
   "publisher": "gmm",
   "license": "MIT",
   "packageManager": "pnpm@9.15.9",
@@ -402,6 +402,8 @@
     "package:contents": "vsce ls --no-dependencies",
     "package:audit": "node scripts/audit-vsix-contents.js",
     "marketplace:audit": "node scripts/audit-marketplace-readiness.js",
+    "docs:settings": "node scripts/generate-settings-table.cjs",
+    "docs:settings:check": "node scripts/generate-settings-table.cjs --check",
     "package:ci": "npm run marketplace:audit && npm run package && npm run package:audit"
   },
   "devDependencies": {

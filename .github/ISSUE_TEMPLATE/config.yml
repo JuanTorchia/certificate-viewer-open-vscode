@@ -1,5 +1,8 @@
 blank_issues_enabled: false
 contact_links:
+  - name: Questions and support
+    url: https://github.com/JuanTorchia/certificate-viewer-open-vscode/discussions/categories/q-a
+    about: Ask usage and troubleshooting questions in GitHub Discussions.
   - name: Security report
     url: https://github.com/JuanTorchia/certificate-viewer-open-vscode/security/advisories/new
     about: Report suspected vulnerabilities privately when possible.

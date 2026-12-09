@@ -3,6 +3,8 @@
 [![CI](https://github.com/JuanTorchia/certificate-viewer-open-vscode/actions/workflows/publish.yml/badge.svg)](https://github.com/JuanTorchia/certificate-viewer-open-vscode/actions/workflows/publish.yml)
 [![Marketplace](https://img.shields.io/visual-studio-marketplace/v/gmm.certview?label=VS%20Code%20Marketplace)](https://marketplace.visualstudio.com/items?itemName=gmm.certview)
 [![Installs](https://img.shields.io/visual-studio-marketplace/i/gmm.certview)](https://marketplace.visualstudio.com/items?itemName=gmm.certview)
+[![Open VSX](https://img.shields.io/open-vsx/v/gmm/certview?label=Open%20VSX)](https://open-vsx.org/extension/gmm/certview)
+[![Open VSX downloads](https://img.shields.io/open-vsx/dt/gmm/certview?label=Open%20VSX%20downloads)](https://open-vsx.org/extension/gmm/certview)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Offline](https://img.shields.io/badge/offline-no%20telemetry-brightgreen)](#requirements)
 
@@ -13,6 +15,17 @@ Think of it as `openssl x509 -text -noout`, `openssl req -text` and `openssl crl
 
 ![Open a PEM file, check expiry and details, and copy the SHA-256 fingerprint](https://raw.githubusercontent.com/JuanTorchia/certificate-viewer-open-vscode/main/docs/images/certview-demo.gif)
 
+## Install
+
+| Channel | Install |
+| --- | --- |
+| Visual Studio Code | [Install from VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=gmm.certview) |
+| VSCodium, Cursor, Windsurf, Gitpod | [Install from Open VSX](https://open-vsx.org/extension/gmm/certview) |
+| IntelliJ IDEA and compatible IDEs | [Install the CertView JetBrains plugin](https://plugins.jetbrains.com/plugin/30727-x-509-certificate-viewer) |
+| Product overview | [CertView for VS Code on gmmhub.net](https://gmmhub.net/products/certview-vscode) |
+
+Or search for **CertView** in the Extensions view, then open any supported certificate file.
+
 Local files are inspected offline, CertView does not include telemetry, and it never uploads certificate or key material. Network access is limited to TLS handshakes you start or explicitly enable; no application data is sent.
 
 Built and maintained by [Juan Torchia](https://github.com/JuanTorchia) as part of [GMM Software Solutions](https://gmmhub.net/?utm_source=extension-readme&utm_medium=listing&utm_campaign=listing-links-202611&utm_content=certview-vscode-product). See the [CertView product page](https://gmmhub.net/products/certview-vscode?utm_source=extension-readme&utm_medium=listing&utm_campaign=listing-links-202611&utm_content=certview-vscode-product) for architecture, support boundaries, source, and release links.
@@ -20,13 +33,6 @@ Built and maintained by [Juan Torchia](https://github.com/JuanTorchia) as part o
 Need help with this in your team's workflow? See [how to work with GMM](https://gmmhub.net/work-with-gmm?utm_source=extension-readme&utm_medium=listing&utm_campaign=listing-links-202611&utm_content=certview-vscode-work).
 
 ![Expiry warning banner](https://raw.githubusercontent.com/JuanTorchia/certificate-viewer-open-vscode/main/images/preview-expiry-warning.png)
-
-## Install
-
-- Install from the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=gmm.certview).
-- VSCodium, Cursor, Windsurf, Gitpod and other Open VSX-based editors: install from [Open VSX](https://open-vsx.org/extension/gmm/certview).
-- Or search for **CertView** in the VS Code Extensions view.
-- Open any supported certificate file to inspect it directly in the editor.
 
 ## What it does
 
@@ -54,6 +60,18 @@ Double-click any certificate file and instantly see:
 - **Opt-in revocation status** — authenticate OCSP responses when AIA advertises OCSP, otherwise verify a CRL distribution point, with timeouts and short-lived caching
 - **PEM syntax highlighting** — `BEGIN`/`END` boundaries and base64 bodies are colored when a `.pem` file is opened as text
 - **Keystore manager** — create and edit JKS/PKCS#12 stores, import/export entries, change aliases and passwords, convert formats, generate a self-signed certificate or CSR, and compare entries; all offline and free
+
+### Try the features with safe examples
+
+All public examples are synthetic, commented, and exercised by CI. Start with the [examples guide](examples/README.md).
+
+| Feature | Example | Expected result |
+| --- | --- | --- |
+| Certificate lint and expiry checks | [`expired.pem`](examples/certificates/expired.pem) | Viewer and Problems panel report an expired certificate |
+| PEM chain review and reorder quick fix | [`unordered-chain.pem`](examples/certificates/unordered-chain.pem) | One `chain-order` warning and a reorder action |
+| cert-manager completion and diagnostics | [`certificate-with-findings.yaml`](examples/cert-manager/certificate-with-findings.yaml) | Six documented diagnostics |
+| Remote Hosts Radar manifest validation | [`certview-hosts.yaml`](examples/remote-hosts/certview-hosts.yaml) | Two valid targets and no manifest diagnostics; scanning is explicit and makes network connections |
+| DER/PEM conversion | [conversion walkthrough](examples/conversion/README.md) | Build a local DER fixture, open it, then run **Convert to PEM** |
 
 ## Expiry warnings at a glance
 
@@ -319,19 +337,23 @@ CertView is open to focused contributions in parsing, diagnostics, webview UX, t
 
 ## Settings
 
+<!-- certview-settings:start -->
 | Setting | Default | Description |
 | --- | --- | --- |
-| `certview.warningDaysBeforeExpiry` | `30` | Days before expiry to show the warning banner and the "Expires in Nd" label in the Certificates explorer |
-| `certview.workspace.maxFiles` | `200` | Maximum certificate-related files shown in the Certificates panel before a limit notice appears |
-| `certview.workspace.excludeGlobs` | `[]` | Extra VS Code glob patterns to skip during Certificates panel scans |
-| `certview.workspace.autoRefresh` | `true` | Automatically refresh the Certificates panel when supported files change |
-| `certview.bundleReview.enabled` | `true` | Review PEM bundles and same-named certificate/key pairs: private key match, chain order (with a reorder quick fix), and missing intermediate |
-| `certview.embeddedCertificates.enabled` | `true` | Hover and *Inspect certificate* code lens on certificates embedded in text files (PEM blocks, Secret `tls.crt`/`ca.crt` values) |
-| `certview.radar.scanOnStartup` | `true` | Run the Certificate Radar when VS Code starts and notify about expired or expiring certificates |
-| `certview.remoteHosts.scanOnStartup` | `false` | Scan the first `certview-hosts.yaml` when VS Code starts; opt in because it makes outbound TLS connections |
-| `certview.remoteHosts.parallelLimit` | `4` | Maximum number of remote TLS handshakes run in parallel (1–16) |
-| `certview.remoteHosts.timeoutSeconds` | `10` | Timeout for each remote TLS handshake (1–60 seconds) |
-| `certview.ratingPrompt.enabled` | `true` | Occasionally ask for a Marketplace rating after regular use (at most twice) |
+| `certview.warningDaysBeforeExpiry` | `30` | Number of days before expiry to show the warning banner and the "Expires in Nd" label in the Certificates explorer |
+| `certview.workspace.maxFiles` | `200` | Maximum number of certificate-related files to show in the Certificates explorer. CertView asks VS Code for one extra result to detect when the scan was limited. |
+| `certview.workspace.excludeGlobs` | `[]` | Additional VS Code glob patterns to exclude from the Certificates explorer scan. Use forward slashes in globs, for example **/dist/** or **/vendor/**. |
+| `certview.workspace.autoRefresh` | `true` | Automatically refresh the Certificates explorer when supported certificate-related files change. Disable this in very large workspaces and use the manual refresh command instead. |
+| `certview.bundleReview.enabled` | `true` | Review PEM bundles and certificate/key pairs: private key match, chain order, and missing intermediate. |
+| `certview.embeddedCertificates.enabled` | `true` | Show a hover and an Inspect certificate code lens on certificates embedded in text files. |
+| `certview.radar.scanOnStartup` | `true` | Scan the workspace with the Certificate Radar when VS Code starts, and notify about expired or expiring certificates. |
+| `certview.remoteHosts.scanOnStartup` | `false` | Scan certview-hosts.yaml when VS Code starts. |
+| `certview.remoteHosts.parallelLimit` | `4` | Maximum number of remote TLS handshakes CertView runs in parallel. |
+| `certview.remoteHosts.timeoutSeconds` | `10` | Timeout in seconds for each remote TLS handshake. |
+| `certview.ratingPrompt.enabled` | `true` | Occasionally ask for a Marketplace rating after regular use. |
+<!-- certview-settings:end -->
+
+This table is generated from `package.json` by `pnpm docs:settings`; CI checks it with `pnpm docs:settings:check`.
 
 ## Requirements
 
@@ -339,6 +361,28 @@ CertView is open to focused contributions in parsing, diagnostics, webview UX, t
 - Maintainer guidance for VS Code and Node baseline changes is documented in [CONTRIBUTING.md](CONTRIBUTING.md#compatibility-policy)
 - Local files are inspected offline and there is no telemetry. Network access is limited to direct TLS handshakes from *Fetch Certificate Chain from Host* and *Scan Hosts*, plus explicit OCSP/CRL revocation checks; automatic host scanning and revocation lookup are opt-in
 - Files larger than 5 MiB are refused before parsing to protect the VS Code extension host from unbounded certificate, PKCS#7, or PKCS#12 processing
+
+## FAQ and troubleshooting
+
+### Why did my key or JWK open as text?
+
+Keys are text-first so CertView never takes over ordinary source files unexpectedly. Use **Open With... > Key Viewer** or **CertView: Open Certificate**.
+
+### Why does a password-protected keystore keep asking for its password?
+
+CertView remembers a password only after a successful open and only when you choose **Remember**. The value is stored in VS Code SecretStorage, not in workspace settings. A changed or invalid password is forgotten automatically.
+
+### Why does host scanning fail behind my proxy?
+
+Remote host checks use a direct TLS socket and do not use `http.proxy` or proxy environment variables. If direct egress is blocked, scan from a network that permits the connection or inspect a saved certificate locally.
+
+### Why is a certificate warning advisory rather than a trust result?
+
+CertView performs structural and profile linting; it does not replace a platform trust engine or a full RFC 5280 certification-path validator. See [Security and validation notes](#security-and-validation-notes).
+
+### The viewer does not open or diagnostics look wrong. What should I include in a report?
+
+Confirm VS Code 1.85+, record the CertView version and OS, and reproduce with a synthetic file from [`examples/`](examples/). Do not attach production certificates or private keys. Ask usage questions in [GitHub Discussions](https://github.com/JuanTorchia/certificate-viewer-open-vscode/discussions/categories/q-a) and report reproducible bugs with the [bug form](https://github.com/JuanTorchia/certificate-viewer-open-vscode/issues/new?template=bug_report.yml).
 
 ## Security and validation notes
 
@@ -375,6 +419,14 @@ exported or converted.
 **Rate / report issues** — if CertView helps you, [leave a review on the Marketplace](https://marketplace.visualstudio.com/items?itemName=gmm.certview&ssr=false#review-details); bugs and gaps go to [GitHub issues](https://github.com/JuanTorchia/certificate-viewer-open-vscode/issues).
 
 ## Release Notes
+
+### 0.14.2
+
+Adds CI-validated public examples, every installation channel, generated settings documentation, focused troubleshooting, and Discussions-based support routing.
+
+### 0.14.1
+
+Hardens certificate parsing with a pinned public interoperability corpus and validates both VS Code 1.85.0 and the latest stable release in CI.
 
 ### 0.14.0
 
