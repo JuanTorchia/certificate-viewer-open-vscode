@@ -33,7 +33,7 @@ Need help with this in your team's workflow? See [how to work with GMM](https://
 Double-click any certificate file and instantly see:
 
 - **Subject & Issuer** — Common Name, Organization, Country, and more
-- **Validity period** — clear expiry date with a visual status banner (valid / expiring soon / expired)
+- **Validity period** — clear expiry date, a visual status banner, a renew-before date, and the CA/B Forum SC-081 398/200/100/47-day public TLS schedule
 - **Fingerprints** — certificate SHA-1/SHA-256 and key SPKI SHA-1/SHA-256 with one-click copy
 - **Public key** — algorithm with key size or curve, such as `RSA-4096` or `EC-P-256`
 - **Key parameters** — RSA public exponent and EC named curve aliases where the runtime exposes them
@@ -51,6 +51,7 @@ Double-click any certificate file and instantly see:
 - **Inspect Selection** — decode a certificate you selected or copied (PEM, PEM without headers, base64 DER, a Kubernetes `tls.crt` value, a JSON string with `\n`) without saving it to a file
 - **Fetch Certificate Chain from Host** — connect to `host[:port]`, see the chain the server sends, whether it is trusted and matches the name, and save it as a PEM bundle
 - **Remote Hosts Radar** — validate `certview-hosts.yaml` and scan its TLS endpoints into an urgency-sorted table with expiry, hostname, chain, self-signed, and weak-key status
+- **Opt-in revocation status** — authenticate OCSP responses when AIA advertises OCSP, otherwise verify a CRL distribution point, with timeouts and short-lived caching
 - **PEM syntax highlighting** — `BEGIN`/`END` boundaries and base64 bodies are colored when a `.pem` file is opened as text
 - **Keystore manager** — create and edit JKS/PKCS#12 stores, import/export entries, change aliases and passwords, convert formats, generate a self-signed certificate or CSR, and compare entries; all offline and free
 
@@ -189,8 +190,13 @@ The **Certificate Radar** view (Explorer sidebar) scans the workspace and lists 
 - self-signed end-entity certificates (info); self-signed root CAs are not reported
 - PEM chains in the wrong order (warning), the same check as the PEM bundle review
 - password-protected keystores that could not be read (info)
+- probable public TLS certificates over the current SC-081 maximum (error) or needing renewal automation before the next reduction (warning)
 
-The Radar runs when VS Code starts (`certview.radar.scanOnStartup`) and shows a notification only when something is expired or expiring, with **Show findings**. Click a finding to open the file; use the refresh button to rescan. It honours `certview.workspace.excludeGlobs`, reads at most 2,000 files, and skips files over 5 MB. Keystores are read only when they open without a password or with a password you chose to remember; the Radar never prompts.
+The Radar runs when VS Code starts (`certview.radar.scanOnStartup`) and shows a notification only when something is expired or expiring, with **Show findings**. Click a finding to open the file; use the refresh button to rescan. It honours `certview.workspace.excludeGlobs`, reads at most 2,000 files, and skips files over 5 MB. Keystores are read only when they open without a password or with a password you chose to remember; the Radar never prompts. **Check Workspace Revocation Status** is a separate explicit network action. It prefers authenticated OCSP and otherwise verifies a CRL, uses a seven-second request timeout and a 10 MiB response limit, and caches results briefly. The CRL fallback supports issuers such as Let's Encrypt, whose OCSP service ended in 2025.
+
+Sources: the official [CA/B Forum SC-081 ballot](https://cabforum.org/2025/04/11/ballot-sc081v3-introduce-schedule-of-reducing-validity-and-data-reuse-periods/),
+[RFC 9919 SHA-256 OCSP profile](https://www.rfc-editor.org/rfc/rfc9919.html), and
+[Let's Encrypt OCSP end-of-life notice](https://letsencrypt.org/2025/08/06/ocsp-service-has-reached-end-of-life.html).
 
 ## Certificate Signing Requests
 
@@ -215,6 +221,11 @@ CRL files open with issuer and update timestamps — no more decoding DER by han
 PKCS#12 (`.p12`, `.pfx`), JKS and JCEKS keystores (`.jks`, `.jceks`, `.keystore`) open in the viewer with every certificate they hold and a list of their entries by alias. The viewer lists private and secret key entries by alias only and never exposes key bytes. The separately invoked keystore manager can decrypt a private-key entry after its password prompt and export it only after an additional unencrypted-key warning; secret keys are never decrypted or exported. The JKS/JCEKS reader is CertView's own and checks the store's integrity digest with the password; BKS and UBER keystores are not supported.
 
 Stores without a password open directly. Otherwise CertView asks for the password, and after a successful open offers to **remember** it. Remembered passwords are kept only in VS Code's secret storage (the operating system keychain), keyed by file, and only when you choose *Remember*. A remembered password that stops working is forgotten and you are asked again; **Forget saved password** in the viewer removes it.
+
+PKCS#12 files show the PBE and MAC algorithms they use. Stores protected with
+legacy RC2-40, 3DES or a SHA-1 MAC still open through node-forge; the viewer
+explains why OpenSSL 3 may report `unsupported` and provides explicit `openssl
+pkcs12 -legacy` export and modern AES/SHA-256 re-encode commands.
 
 ## Tools: convert, generate, compare, local CA
 
@@ -326,7 +337,7 @@ CertView is open to focused contributions in parsing, diagnostics, webview UX, t
 
 - VS Code 1.85 or later
 - Maintainer guidance for VS Code and Node baseline changes is documented in [CONTRIBUTING.md](CONTRIBUTING.md#compatibility-policy)
-- Local files are inspected offline and there is no telemetry. Network access is limited to direct TLS handshakes from *Fetch Certificate Chain from Host* and *Scan Hosts*; automatic host scanning is opt-in
+- Local files are inspected offline and there is no telemetry. Network access is limited to direct TLS handshakes from *Fetch Certificate Chain from Host* and *Scan Hosts*, plus explicit OCSP/CRL revocation checks; automatic host scanning and revocation lookup are opt-in
 - Files larger than 5 MiB are refused before parsing to protect the VS Code extension host from unbounded certificate, PKCS#7, or PKCS#12 processing
 
 ## Security and validation notes
@@ -342,7 +353,7 @@ CertView is open to focused contributions in parsing, diagnostics, webview UX, t
 - Algorithm support is runtime-dependent. CertView displays algorithms that Node.js can parse from X.509 SubjectPublicKeyInfo, PKCS#8, SPKI, or JWK inputs. RSA, RSA-PSS, EC, Ed25519, Ed448, and runtime-supported ML-DSA keys are covered by tests or guarded runtime checks. ML-KEM support depends on the extension host's Node.js/OpenSSL key import support and is not guaranteed on older runtimes.
 - The key viewer and bundle review detect encrypted private-key files without decrypting or prompting. The explicitly invoked keystore manager prompts only for the keystore/entry operations the user selected.
 - The PEM bundle review reads at most one same-named sibling file (subject to the 5 MiB limit), compares public keys only, and never displays or copies private key material.
-- Lint findings are advisory. They do not establish certificate trust, revocation status, WebPKI compliance, RFC 5280 path validation, FIPS compliance, Common Criteria conformance, or organizational policy compliance.
+- Lint, SC-081 and point-in-time revocation findings are advisory. They do not establish certificate trust, complete WebPKI compliance, RFC 5280 path validation, FIPS compliance, Common Criteria conformance, or organizational policy compliance.
 
 ## JKS and PKCS#12 management
 
@@ -364,6 +375,10 @@ exported or converted.
 **Rate / report issues** — if CertView helps you, [leave a review on the Marketplace](https://marketplace.visualstudio.com/items?itemName=gmm.certview&ssr=false#review-details); bugs and gaps go to [GitHub issues](https://github.com/JuanTorchia/certificate-viewer-open-vscode/issues).
 
 ## Release Notes
+
+### 0.14.0
+
+- SC-081 public TLS lifetime and renew-before guidance, visible legacy PKCS#12 algorithms with OpenSSL 3 migration commands, and explicit authenticated OCSP/signed-CRL checks in the viewer and Certificate Radar.
 
 ### 0.13.0
 

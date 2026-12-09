@@ -1,7 +1,7 @@
 import * as path from "path";
 import { KeystoreSummary } from "../models/parsedDocument";
 import { detectJavaKeystore, KeystorePasswordError, parseJavaKeystore } from "./javaKeystoreParser";
-import { extractPkcs12CertPems, Pkcs12PasswordError } from "./pkcs12Parser";
+import { extractPkcs12CertPems, inspectPkcs12Algorithms, Pkcs12PasswordError } from "./pkcs12Parser";
 
 export const KEYSTORE_EXTENSIONS = [".p12", ".pfx", ".jks", ".jceks", ".keystore"];
 
@@ -24,7 +24,7 @@ export function isKeystorePasswordError(error: unknown): boolean {
  */
 export function openKeystore(raw: Uint8Array, password: string): KeystoreContents {
   if (!detectJavaKeystore(raw)) {
-    return { pems: extractPkcs12CertPems(raw, password), keystore: { type: "PKCS#12" } };
+    return { pems: extractPkcs12CertPems(raw, password), keystore: { type: "PKCS#12", algorithms: inspectPkcs12Algorithms(raw) } };
   }
   const store = parseJavaKeystore(raw, password);
   return {

@@ -1,6 +1,8 @@
 import * as path from "path";
 import * as vscode from "vscode";
 import { ParsedDocument } from "../models/parsedDocument";
+import { CertificateInfo } from "../models/certificate";
+import { checkChainRevocation, RevocationResult } from "../revocation/revocationChecker";
 import { isKeystoreFile } from "../parsers/keystoreDocument";
 import { LintWorkerClient } from "../parsers/lintWorkerClient";
 import { keystoreVaultKey } from "../utils/keystoreUnlock";
@@ -81,9 +83,10 @@ export class CertEditorProvider implements vscode.CustomReadonlyEditorProvider {
 
     let parsed: ParsedDocument;
     let review: Awaited<ReturnType<typeof reviewBundleFile>> | undefined;
+    let revocation: RevocationResult[] | undefined;
     const connection = inspectedCertificates.connection(document.uri);
     const show = (): void => {
-      webviewPanel.webview.html = buildWebviewHtml(webviewPanel.webview, this.context.extensionUri, parsed, warningDays, review, connection);
+      webviewPanel.webview.html = buildWebviewHtml(webviewPanel.webview, this.context.extensionUri, parsed, warningDays, review, connection, revocation);
     };
     const render = async (): Promise<ParsedDocument> => {
       try {
@@ -135,6 +138,16 @@ export class CertEditorProvider implements vscode.CustomReadonlyEditorProvider {
         case "asn1":
           await webviewPanel.webview.postMessage({ command: "asn1", kind: msg.kind, index: msg.index, ...asn1View(parsed, msg.kind, msg.index) });
           break;
+        case "checkRevocation": {
+          const certificates = certificatesOf(parsed);
+          if (!certificates.length) break;
+          revocation = await vscode.window.withProgress(
+            { location: vscode.ProgressLocation.Notification, title: "CertView: checking revocation status", cancellable: false },
+            () => checkChainRevocation(certificates)
+          );
+          show();
+          break;
+        }
       }
     });
   }
@@ -169,6 +182,12 @@ export class CertEditorProvider implements vscode.CustomReadonlyEditorProvider {
 
     return this.lintWorker.parse(await vscode.workspace.fs.readFile(uri), uri.fsPath);
   }
+}
+
+function certificatesOf(document: ParsedDocument): CertificateInfo[] {
+  if (document.type === "certificates") return document.items;
+  if (document.type === "bundle") return document.certificates;
+  return [];
 }
 
 function asn1View(doc: ParsedDocument | undefined, kind: unknown, index: unknown): Record<string, unknown> {

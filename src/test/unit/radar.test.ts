@@ -68,6 +68,26 @@ suite("Certificate Radar rules", function () {
     assert.deepStrictEqual(inspectCertificates([withCurve(base, "secp384r1 / P-384")], 30), []);
   });
 
+  test("reports SC-081 lifetime and automation needs", () => {
+    const base = single(selfSigned({ ...ca, days: 365 }))[0];
+    function publicTls(days: number): CertificateInfo {
+      const notBefore = new Date();
+      return {
+        ...base,
+        isCA: false,
+        isSelfSigned: false,
+        validity: { notBefore, notAfter: new Date(notBefore.getTime() + days * DAY) },
+        subjectAltNames: [{ type: "dns", value: "public.example.test" }],
+        extendedKeyUsage: ["serverAuth"],
+        extensions: [...base.extensions, { oid: "1.3.6.1.4.1.11129.2.4.2", name: "SCT", critical: false, value: "present" }],
+      };
+    }
+
+    assert.deepStrictEqual(inspectCertificates([publicTls(201)], 30).map(f => f.kind), ["lifetime-limit"]);
+    assert.deepStrictEqual(inspectCertificates([publicTls(80)], 30).map(f => f.kind), ["automation"]);
+    assert.deepStrictEqual(inspectCertificates([publicTls(47)], 30), []);
+  });
+
   test("reports self-signed end-entity certificates but not self-signed roots", () => {
     assert.deepStrictEqual(inspectCertificates(single(selfSigned({ cn: "leaf.example.test", days: 365 })), 30).map(f => [f.severity, f.kind]), [["info", "self-signed"]]);
     assert.deepStrictEqual(inspectCertificates(single(selfSigned(ca)), 30), []);

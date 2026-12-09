@@ -118,6 +118,12 @@ function validateCertificate(resource: ManifestResource, workspace: CertManagerW
   if (duration !== undefined && renewBefore !== undefined && renewBefore >= duration) {
     findings.push(finding(resource, "renew-before-duration", "renewBefore must be shorter than duration.", "warning", "renewBefore"));
   }
+  const explicitDuration = string(resource.spec.duration);
+  if (explicitDuration && duration !== undefined && duration > 200 * 24 * 60 * 60 * 1000) {
+    findings.push(finding(resource, "sc081-lifetime-limit", "Public TLS certificates issued since 15 March 2026 must not exceed 200 days under CA/B Forum SC-081.", "warning", "duration"));
+  } else if (explicitDuration && duration !== undefined && duration > 47 * 24 * 60 * 60 * 1000) {
+    findings.push(finding(resource, "sc081-automation", "SC-081 reduces the public TLS maximum to 100 days on 15 March 2027 and 47 days on 15 March 2029; ensure automated renewal and an appropriate renewBefore.", "info", "duration"));
+  }
 
   const privateKey = record(resource.spec.privateKey);
   const algorithm = string(privateKey.algorithm) ?? "RSA";
