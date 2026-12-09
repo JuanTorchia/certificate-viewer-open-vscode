@@ -1,0 +1,85 @@
+{
+  "minimumFiles": 50,
+  "maximumFiles": 200,
+  "sources": [
+    {
+      "repo": "bcgit/bc-java",
+      "revision": "156bb51e412b7a2d087282b0fd53c2122a2653ef",
+      "license": "MIT",
+      "selections": [
+        {
+          "kind": "certificate",
+          "pattern": "^pkix/src/test/resources/PKITS/certs/[^/]+\\.crt$",
+          "exclude": ["pkix/src/test/resources/PKITS/certs/DSAParametersInheritedCACert.crt"],
+          "limit": 50
+        },
+        {
+          "kind": "crl",
+          "pattern": "^pkix/src/test/resources/PKITS/crls/[^/]+\\.crl$",
+          "limit": 15
+        }
+      ]
+    },
+    {
+      "repo": "openssl/openssl",
+      "revision": "3d367b7b4044b26b539da32b7cd3f0527b28bed3",
+      "license": "Apache-2.0",
+      "selections": [
+        {
+          "kind": "certificate",
+          "pattern": "^test/certs/(client-(ed25519|ed448)-cert|ee-cert[^/]*)\\.pem$",
+          "limit": 15
+        },
+        {
+          "kind": "csr",
+          "pattern": "^test/certs/(ext-check|x509-check)\\.csr$",
+          "limit": 2
+        },
+        {
+          "kind": "pkcs12",
+          "pattern": "^(test/certs/v3-certs-(RC2|TDES)\\.p12|test/shibboleth\\.pfx|test/recipes/80-test_pkcs12_data/pbmac1_256_256\\.good\\.p12|test/recipes/90-test_store_cases_data/test-BER\\.p12)$",
+          "limit": 5
+        }
+      ]
+    }
+  ],
+  "files": [
+    { "kind": "certificate", "license": "MIT", "repo": "bcgit/bc-java", "revision": "156bb51e412b7a2d087282b0fd53c2122a2653ef", "path": "mail/src/test/resources/org/bouncycastle/mail/smime/test/cert.pem" },
+    { "kind": "certificate", "license": "MIT", "repo": "bcgit/bc-java", "revision": "156bb51e412b7a2d087282b0fd53c2122a2653ef", "path": "mail/src/test/resources/org/bouncycastle/mail/smime/test/certpath_end1.crt" },
+    { "kind": "certificate", "license": "MIT", "repo": "bcgit/bc-java", "revision": "156bb51e412b7a2d087282b0fd53c2122a2653ef", "path": "mail/src/test/resources/org/bouncycastle/mail/smime/test/certpath_end2.crt" },
+    { "kind": "certificate", "license": "MIT", "repo": "bcgit/bc-java", "revision": "156bb51e412b7a2d087282b0fd53c2122a2653ef", "path": "mail/src/test/resources/org/bouncycastle/mail/smime/test/certpath_inter1.crt" },
+    { "kind": "certificate", "license": "MIT", "repo": "bcgit/bc-java", "revision": "156bb51e412b7a2d087282b0fd53c2122a2653ef", "path": "mail/src/test/resources/org/bouncycastle/mail/smime/test/certpath_inter2.crt" },
+    { "kind": "certificate", "license": "MIT", "repo": "bcgit/bc-java", "revision": "156bb51e412b7a2d087282b0fd53c2122a2653ef", "path": "mail/src/test/resources/org/bouncycastle/mail/smime/test/certpath_root.crt" },
+    { "kind": "certificate", "license": "MIT", "repo": "bcgit/bc-java", "revision": "156bb51e412b7a2d087282b0fd53c2122a2653ef", "path": "mail/src/test/resources/org/bouncycastle/mail/smime/test/dotnet_enc_cert.pem" },
+    { "kind": "certificate", "license": "MIT", "repo": "bcgit/bc-java", "revision": "156bb51e412b7a2d087282b0fd53c2122a2653ef", "path": "mail/src/test/resources/org/bouncycastle/mail/smime/test/smimeTKcert.pem" },
+    { "kind": "certificate", "license": "MIT", "repo": "bcgit/bc-java", "revision": "156bb51e412b7a2d087282b0fd53c2122a2653ef", "path": "mail/src/test/resources/org/bouncycastle/mail/smime/test/validator.fakeRoot.crt" },
+    { "kind": "certificate", "license": "MIT", "repo": "bcgit/bc-java", "revision": "156bb51e412b7a2d087282b0fd53c2122a2653ef", "path": "mail/src/test/resources/org/bouncycastle/mail/smime/test/validator.root.crt" },
+    { "kind": "pkcs12", "license": "MIT", "repo": "bcgit/bc-java", "revision": "156bb51e412b7a2d087282b0fd53c2122a2653ef", "path": "mail/src/test/resources/org/bouncycastle/mail/smime/test/johndoe.p12" },
+    { "kind": "pkcs7", "license": "Apache-2.0", "repo": "openssl/openssl", "revision": "3d367b7b4044b26b539da32b7cd3f0527b28bed3", "path": "test/pkcs7-1.pem" },
+    { "kind": "yaml", "license": "Apache-2.0", "repo": "cert-manager/cert-manager", "revision": "a8500fdde9702865807764484a34dba5b43ff032", "path": "test/fixtures/cert-manager-resources.yaml" },
+    { "kind": "yaml", "license": "Apache-2.0", "repo": "cert-manager/cert-manager", "revision": "a8500fdde9702865807764484a34dba5b43ff032", "path": "test/integration/validation/files/issuers.valid.yaml" },
+    { "kind": "yaml", "license": "MIT", "repo": "kurokobo/awx-on-k3s", "revision": "335357898eabff2e79e709d69e2d3ac414c4eac2", "path": "acme/issuer.yaml" },
+    { "kind": "yaml", "license": "Apache-2.0", "repo": "neondatabase/autoscaling", "revision": "a4bce09e4d6bd7932ea634a1ed79afe26a9cfd1f", "path": "k3d/certs.yaml" },
+    { "kind": "yaml", "license": "Apache-2.0", "repo": "neondatabase/autoscaling", "revision": "a4bce09e4d6bd7932ea634a1ed79afe26a9cfd1f", "path": "kind/certs.yaml" },
+    { "kind": "yaml", "license": "Apache-2.0", "repo": "Kuadrant/authorino", "revision": "1538364299a908f97570a1a73dcaaff5d10c74b6", "path": "deploy/certs.yaml" },
+    { "kind": "yaml", "license": "Apache-2.0", "repo": "hyperspike/valkey-operator", "revision": "3d48ee7d295fbbc205bcb51d248542a80f4e3cd3", "path": "hack/issuer.yaml" },
+    { "kind": "yaml", "license": "Apache-2.0", "repo": "open-rmf/rmf_deployment_template", "revision": "b4b448b0d32a4267f432e7c7a4415c6d2420f764", "path": "devel/certs.yaml" },
+    { "kind": "yaml", "license": "Apache-2.0", "repo": "imroc/cert-manager-webhook-dnspod", "revision": "e7595506cc061e769f8f28b384ce2943d09fe7b7", "path": "bundle.yaml" },
+    { "kind": "yaml", "license": "MIT", "repo": "progapandist/progapanda.org", "revision": "8bebb7fa10c279f27d6172f5e169a3d5d3ea5abc", "path": "k8s/cert.yaml" },
+    { "kind": "yaml", "license": "Apache-2.0", "repo": "kubewarden/sbomscanner", "revision": "c75ba96efc80f57a6df4fe51f0d8a21e7932db73", "path": "hack/telemetry.yaml" },
+    { "kind": "yaml", "license": "Apache-2.0", "repo": "mckinsey/agents-at-scale-ark", "revision": "2fa6b735686644063fc5d3989cbd3a34e49943af", "path": "devspace.yaml" },
+    { "kind": "yaml", "license": "Apache-2.0", "repo": "openela/mothership", "revision": "282547537f14bf6c8fb9328c0a5fe2a6eee5895c", "path": "k8s/cert.yaml" },
+    { "kind": "yaml", "license": "Apache-2.0", "repo": "TremoloSecurity/k8s-idm-lab", "revision": "351f660f2b256c756f89a2a6a766d284947e433b", "path": "external-cert.yaml" },
+    { "kind": "yaml", "license": "Apache-2.0", "repo": "dNationCloud/kubernetes-monitoring-stack", "revision": "0926110bbc35812a2cf24e242080dc694f1d0e42", "path": "certs/ca.yaml" },
+    { "kind": "yaml", "license": "Apache-2.0", "repo": "xataio/cnpg-i-scale-to-zero", "revision": "d1e0321ec951b00d836a4c9a75b63682f807c1dd", "path": "manifest.yaml" },
+    { "kind": "yaml", "license": "MIT", "repo": "AS207960/epp-proxy", "revision": "7ed95ee6ee89ecdf4fa021b18056c7ccd59f755b", "path": "kube/cert.yaml" },
+    { "kind": "yaml", "license": "Apache-2.0", "repo": "xataio/cnpg-i-scale-to-zero", "revision": "d1e0321ec951b00d836a4c9a75b63682f807c1dd", "path": "manifest-dev.yaml" },
+    { "kind": "yaml", "license": "Apache-2.0", "repo": "cerbos/demo-rest", "revision": "5c531b3b65ca7f14b848d907936c28417c1de4cd", "path": "deploy/k8s.yaml" },
+    { "kind": "yaml", "license": "Apache-2.0", "repo": "dalibo/cnpg-plugin-pgbackrest", "revision": "d29bab72ef3472eaa2ed95b3ea9eb870b52086a2", "path": "manifest.yaml" },
+    { "kind": "yaml", "license": "MIT", "repo": "minilauta/miniboard", "revision": "86aeba9181ac6ebb2fb93aff92915d32b683f802", "path": "k8s/certs.yml" },
+    { "kind": "yaml", "license": "Apache-2.0", "repo": "kubesimplify/tweet-winner", "revision": "31b4fae6b788e7d7cc47eebd95d3a135931c6dae", "path": "deploy.yaml" },
+    { "kind": "yaml", "license": "MIT", "repo": "kellybirr/linkerd2-guide", "revision": "fd92c553fd52675328c3ffc1d2866eaf0ea57d2e", "path": "viz-issuer.yaml" },
+    { "kind": "yaml", "license": "Apache-2.0", "repo": "kuoss/helm-charts", "revision": "0b169665931a74ea92a8c626f96dc3af7746a593", "path": "docs/cert.yaml" },
+    { "kind": "jks", "license": "GPL-2.0-with-classpath-exception", "repo": "openjdk/jdk", "revision": "c648e66804f3cd2272cd52bed5373c2ff4649f11", "path": "test/jdk/com/sun/security/auth/module/KeyStoreLoginModule/OptionTest.keystore" }
+  ]
+}

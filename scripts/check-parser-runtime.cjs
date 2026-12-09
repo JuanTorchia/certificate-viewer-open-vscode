@@ -5,7 +5,9 @@ const fs = require("node:fs");
 const path = require("node:path");
 const forge = require("node-forge");
 const { parseCertificateFile } = require("../out/parsers/certParser");
-const { parseCsrFile } = require("../out/parsers/csrParser");
+const { parseCsrDer, parseCsrFile } = require("../out/parsers/csrParser");
+const { parseDocument } = require("../out/parsers/documentParser");
+const { splitPemBlocks } = require("../out/parsers/pemParser");
 const { parsePkcs12, Pkcs12PasswordError } = require("../out/parsers/pkcs12Parser");
 const { parseJavaKeystore, KeystorePasswordError } = require("../out/parsers/javaKeystoreParser");
 const { buildJavaKeystore } = require("../out/test/javaKeystoreFixtures");
@@ -35,6 +37,11 @@ request.publicKey = forge.pki.publicKeyFromPem(keys.publicKey.export({ type: "sp
 request.setSubject([{ name: "commonName", value: "runtime-check.example.com" }]);
 request.sign(forge.pki.privateKeyFromPem(keys.privateKey.export({ type: "pkcs1", format: "pem" }).toString()), forge.md.sha256.create());
 assert.equal(parseCsrFile(forge.pki.certificationRequestToPem(request))[0].subject.commonName, "runtime-check.example.com");
+const requestBlock = splitPemBlocks(forge.pki.certificationRequestToPem(request))[0];
+assert.equal(parseCsrDer(Buffer.from(requestBlock.base64, "base64")).subject.commonName, "runtime-check.example.com");
+
+const crlBlock = splitPemBlocks(fs.readFileSync(path.join(fixtures, "test.crl"), "utf8"))[0];
+assert.equal(parseDocument(Buffer.from(crlBlock.base64, "base64"), "runtime-check.crl").type, "crl");
 
 assert.throws(() => parseCsrFile("-----BEGIN CERTIFICATE REQUEST-----\nAA==\n-----END CERTIFICATE-----"), /does not match BEGIN/);
 assert.throws(() => forge.pkcs12.generateKey("synthetic", forge.util.createBuffer("salt"), 3, 0, 32), /iteration count/);
