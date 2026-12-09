@@ -15,9 +15,9 @@ const requiredFiles = [
 const requiredManifestFields = ["displayName", "description", "repository", "bugs", "homepage", "icon", "keywords", "categories"];
 const requiredReadmePatterns = [
   { name: "Marketplace badge or link", pattern: /marketplace\.visualstudio\.com\/items\?itemName=gmm\.certview/i },
-  { name: "Open VSX install link", pattern: /open-vsx\.org\/extension\/gmm\/certview/i },
-  { name: "JetBrains sibling plugin link", pattern: /plugins\.jetbrains\.com\/plugin\/30727/i },
-  { name: "gmmhub product link", pattern: /gmmhub\.net\/products\/certview-vscode/i },
+  { name: "Open VSX install link", literal: "https://open-vsx.org/extension/gmm/certview" },
+  { name: "JetBrains sibling plugin link", literal: "https://plugins.jetbrains.com/plugin/30727-x-509-certificate-viewer" },
+  { name: "gmmhub product link", literal: "https://gmmhub.net/products/certview-vscode" },
   { name: "offline positioning", pattern: /\boffline\b/i },
   { name: "no telemetry positioning", pattern: /no telemetry|does not include telemetry|without telemetry/i },
   { name: "installation section", pattern: /^## Install\b/im },
@@ -66,7 +66,7 @@ const readmePath = path.join(root, "README.md");
 const readme = fs.readFileSync(readmePath, "utf8");
 const firstScreen = readme.slice(0, 2500);
 for (const check of requiredReadmePatterns) {
-  if (!check.pattern.test(firstScreen)) {
+  if (check.literal ? !firstScreen.includes(check.literal) : !check.pattern.test(firstScreen)) {
     failures.push(`README first screen is missing: ${check.name}`);
   }
 }
