@@ -43,6 +43,7 @@ suite("revocation checker", function () {
       request.on("end", () => {
         const parsed = AsnParser.parse(Buffer.concat(chunks), OCSPRequest);
         const certID = parsed.tbsRequest.requestList[0].reqCert;
+        assert.strictEqual(certID.hashAlgorithm.algorithm, "2.16.840.1.101.3.4.2.1");
         const responseData = new ResponseData({
           responderID: new ResponderID({ byKey: new KeyHash(new Uint8Array(20)) }),
           producedAt: new Date(),

@@ -110,11 +110,11 @@ async function checkOcsp(certificate: CertificateInfo, issuer: CertificateInfo, 
 function certificateId(certificatePem: string, issuerPem: string): CertID {
   const certificate = certificateParts(certificatePem);
   const issuer = certificateParts(issuerPem);
-  // RFC 6960 CertificateID requires SHA-1 issuer hashes. They identify the issuer and do not authenticate the response.
+  // RFC 9919 requires SHA-256 for high-volume OCSP CertificateID issuer hashes.
   return new CertID({
-    hashAlgorithm: new AlgorithmIdentifier({ algorithm: "1.3.14.3.2.26", parameters: null }),
-    issuerNameHash: new OctetString(crypto.createHash("sha1").update(issuer.subject).digest()), // lgtm[js/weak-cryptographic-algorithm]
-    issuerKeyHash: new OctetString(crypto.createHash("sha1").update(issuer.subjectPublicKey).digest()), // lgtm[js/weak-cryptographic-algorithm]
+    hashAlgorithm: new AlgorithmIdentifier({ algorithm: "2.16.840.1.101.3.4.2.1", parameters: null }),
+    issuerNameHash: new OctetString(crypto.createHash("sha256").update(issuer.subject).digest()),
+    issuerKeyHash: new OctetString(crypto.createHash("sha256").update(issuer.subjectPublicKey).digest()),
     serialNumber: Uint8Array.from(certificate.serial).buffer,
   });
 }
