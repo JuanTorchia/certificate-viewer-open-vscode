@@ -1,8 +1,8 @@
 {
   "name": "certview",
   "displayName": "CertView: X.509 Certificate Inspector",
-  "description": "Inspect X.509 certificates and keystores offline, validate cert-manager resources, and monitor workspace TLS hosts in VS Code. No telemetry.",
-  "version": "0.13.0",
+  "description": "Inspect X.509 certificates, SC-081 lifetime, revocation and keystores locally; validate cert-manager resources. No telemetry.",
+  "version": "0.14.0",
   "publisher": "gmm",
   "license": "MIT",
   "packageManager": "pnpm@9.15.9",
@@ -44,8 +44,6 @@
     "pkcs7",
     "der",
     "jwk",
-    "offline",
-    "no-telemetry",
     "certificate-viewer",
     "openssl",
     "security",
@@ -59,7 +57,9 @@
     "pkcs8",
     "lint",
     "cert-manager",
-    "kubernetes"
+    "kubernetes",
+    "ocsp",
+    "revocation"
   ],
   "activationEvents": [
     "onStartupFinished"
@@ -84,6 +84,11 @@
         "command": "certview.radar.rescan",
         "title": "CertView: Rescan Certificate Radar",
         "icon": "$(refresh)"
+      },
+      {
+        "command": "certview.radar.checkRevocation",
+        "title": "CertView: Check Workspace Revocation Status",
+        "icon": "$(shield)"
       },
       {
         "command": "certview.remoteHosts.scan",
@@ -221,6 +226,11 @@
           "command": "certview.radar.rescan",
           "when": "view == certview.radar",
           "group": "navigation"
+        },
+        {
+          "command": "certview.radar.checkRevocation",
+          "when": "view == certview.radar",
+          "group": "navigation@2"
         }
       ],
       "explorer/context": [
@@ -408,7 +418,12 @@
     "typescript": "^6.0.3"
   },
   "dependencies": {
+    "@peculiar/asn1-ocsp": "3.1.0",
+    "@peculiar/asn1-schema": "3.1.0",
+    "@peculiar/asn1-x509": "3.1.0",
+    "@peculiar/x509": "3.1.0",
     "node-forge": "^1.4.4",
+    "reflect-metadata": "0.2.2",
     "yaml": "^2.9.1"
   },
   "pnpm": {

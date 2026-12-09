@@ -1,9 +1,10 @@
 import { CertificateInfo, getCertificateStatus } from "../models/certificate";
 import { reviewPemBundle } from "../parsers/bundleReview";
 import { getCertDisplayName } from "../utils/formatters";
+import { publicTlsLifetime } from "../models/publicTlsLifetime";
 
 export type RadarSeverity = "error" | "warning" | "info";
-export type RadarKind = "expired" | "expiring" | "weak-key" | "self-signed" | "chain-order" | "keystore-locked";
+export type RadarKind = "expired" | "expiring" | "weak-key" | "self-signed" | "chain-order" | "keystore-locked" | "lifetime-limit" | "automation" | "revoked" | "revocation-good" | "revocation-unknown";
 
 export interface RadarFinding {
   severity: RadarSeverity;
@@ -33,6 +34,13 @@ export function inspectCertificates(certs: CertificateInfo[], warningDays: numbe
 
     const weakKey = weakKeyMessage(cert);
     if (weakKey) findings.push({ severity: "warning", kind: "weak-key", certificate, message: weakKey });
+
+    const lifetime = publicTlsLifetime(cert);
+    if (lifetime.publicWebPki && !lifetime.compliant) {
+      findings.push({ severity: "error", kind: "lifetime-limit", certificate, message: `${lifetime.validityDays}-day public TLS certificate exceeds the ${lifetime.maximumDays}-day SC-081 maximum` });
+    } else if (lifetime.publicWebPki && lifetime.nextReduction && lifetime.validityDays > lifetime.nextReduction.maximumDays) {
+      findings.push({ severity: "warning", kind: "automation", certificate, message: `${lifetime.validityDays}-day lifetime will exceed the ${lifetime.nextReduction.maximumDays}-day public TLS maximum from ${lifetime.nextReduction.effective.toISOString().slice(0, 10)}; automate renewal` });
+    }
 
     if (cert.isSelfSigned && !cert.isCA) {
       findings.push({ severity: "info", kind: "self-signed", certificate, message: "Self-signed end-entity certificate" });

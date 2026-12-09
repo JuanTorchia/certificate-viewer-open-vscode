@@ -377,6 +377,7 @@
     }
 
     function renderCert(c, i) {
+      var sc081 = c.sc081 || { publicWebPki: false };
       return [
         validationBanner(c.findings, c.lintReport),
         banner(c),
@@ -385,8 +386,27 @@
         section('cert.validity', 'Validity', [
           row('cert.validity.notBefore', 'Not Before', c.notBefore),
           row('cert.validity.notAfter', 'Not After', c.notAfter),
-          row('cert.validity.status', 'Status', c.relExpiry)
+          row('cert.validity.status', 'Status', c.relExpiry),
+          row('cert.validity.renewBefore', 'Renew Before', c.renewBefore),
+          row('cert.validity.sc081', 'SC-081 Lifetime', sc081.publicWebPki
+            ? sc081.validityDays + ' days / ' + sc081.maximumDays + ' days maximum (' + (sc081.compliant ? 'compliant' : 'exceeds limit') + ')' +
+              '; schedule: 398 days before 2026-03-15, 200 from 2026-03-15, 100 from 2027-03-15, 47 from 2029-03-15' +
+              (sc081.nextMaximumDays ? '; automation needed before ' + sc081.nextEffective + ' (' + sc081.nextMaximumDays + '-day maximum)' : '')
+            : 'Private or non-WebPKI certificate detected; public TLS limits are not applied')
         ]),
+        section('cert.revocation', 'Revocation', c.revocation ? [
+          row('cert.revocation.status', 'Status', c.revocation.status.toUpperCase()),
+          row('cert.revocation.method', 'Method', c.revocation.method),
+          row('cert.revocation.detail', 'Details', c.revocation.detail),
+          row('cert.revocation.checkedAt', 'Checked At', c.revocation.checkedAt),
+          row('cert.revocation.source', 'Source', c.revocation.source)
+        ] : element('div', { class: 'row' }, [
+          element('span', { class: 'lbl' }, 'Network check'),
+          element('span', { class: 'val' }, [
+            'Not checked. OCSP is preferred; CRL is used when no OCSP AIA is present. ',
+            element('button', { class: 'copy-btn', 'data-action': 'checkRevocation' }, 'Check revocation status')
+          ])
+        ])),
         c.sans.length ? section('cert.san', 'Subject Alternative Names', sanTags(c.sans)) : null,
         c.keyUsage.length ? section('cert.keyUsage', 'Key Usage', tags('cert.keyUsage', c.keyUsage)) : null,
         c.extKeyUsage.length ? section('cert.extKeyUsage', 'Extended Key Usage', ekuTags(c.extKeyUsage, c.extKeyUsageDetails)) : null,
@@ -442,6 +462,12 @@
     var rows = entries.map(function (entry) {
       return row('keystore.entry', entry.alias, kinds[entry.kind] + (entry.certificates ? ' \u00b7 ' + entry.certificates + (entry.certificates === 1 ? ' certificate' : ' certificates') : ''));
     });
+    if (keystore.algorithms) {
+      rows.push(row('keystore.algorithms', 'Encryption', keystore.algorithms.encryption.join(', ') || 'Unencrypted certificate bags'));
+      rows.push(row('keystore.algorithms', 'Integrity MAC', keystore.algorithms.mac || 'Not present'));
+      if (keystore.algorithms.legacy) rows.push(row('keystore.legacy', 'OpenSSL 3 compatibility',
+        'Legacy RC2-40/3DES/SHA-1 is readable by CertView but OpenSSL 3 may report error:0308010C unsupported. Read with: openssl pkcs12 -legacy -in legacy.p12 -out bundle.pem -nodes ; re-export with: openssl pkcs12 -export -in bundle.pem -out modern.p12 -name migrated -keypbe AES-256-CBC -certpbe AES-256-CBC -macalg SHA256 (bundle.pem contains an unencrypted private key; protect and remove it).'));
+    }
     var title = keystore.type + ' keystore' + (entries.length ? ' \u00b7 ' + entries.length + (entries.length === 1 ? ' entry' : ' entries') : '');
     var forget = keystore.passwordRemembered
       ? element('div', { class: 'row' }, [
@@ -568,6 +594,8 @@
       }
       var openRaw = target.closest('[data-action="openRaw"]');
       if (openRaw && root.contains(openRaw)) vscode.postMessage({ command: 'openRaw' });
+      var checkRevocation = target.closest('[data-action="checkRevocation"]');
+      if (checkRevocation && root.contains(checkRevocation)) vscode.postMessage({ command: 'checkRevocation' });
     });
   }
 

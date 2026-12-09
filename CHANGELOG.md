@@ -2,6 +2,19 @@
 
 All notable changes to CertView are documented here.
 
+## 0.14.0 - 2026-12-09
+
+### Added
+
+- Show the CA/B Forum SC-081 public TLS lifetime schedule (398, 200, 100 and 47 days), a conservative renew-before date, and Radar/cert-manager warnings when certificates exceed a limit or need renewal automation.
+- Open legacy PKCS#12 files that use RC2-40, 3DES or a SHA-1 MAC, show their PBE/MAC algorithms, and explain OpenSSL 3 `unsupported` errors with safe `-legacy` migration commands.
+- Check a certificate chain's revocation status only on explicit request: authenticated OCSP is preferred when AIA advertises it, otherwise a signed CRL is used. Checks have seven-second timeouts, bounded responses and a short-lived cache, and appear in both the viewer and Certificate Radar.
+
+### Notes
+
+- Let's Encrypt removed OCSP URLs and shut down its responders in 2025, so CertView uses its CRL distribution points instead.
+- Revocation status is point-in-time evidence, not complete certificate path validation.
+
 ## 0.13.0 - 2026-12-08
 
 ### Added

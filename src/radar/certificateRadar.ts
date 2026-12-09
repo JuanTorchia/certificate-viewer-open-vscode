@@ -5,6 +5,7 @@ import { CertEditorProvider } from "../providers/certEditorProvider";
 import { buildWorkspaceExcludeGlob, normalizeWorkspaceScanSettings, SUPPORTED_WORKSPACE_FILE_GLOB } from "../providers/workspaceScan";
 import { RadarFinding } from "./radarRules";
 import { describeRadarScan, RadarFileFindings, RadarScanResult, scanForRadar, summarizeRadar } from "./radarScanner";
+import { checkChainRevocation } from "../revocation/revocationChecker";
 
 export const RADAR_VIEW_ID = "certview.radar";
 export const RADAR_MAX_FILES = 2_000;
@@ -52,7 +53,8 @@ export class CertificateRadar implements vscode.TreeDataProvider<RadarItem>, vsc
     context.subscriptions.push(
       radar,
       radar.treeView,
-      vscode.commands.registerCommand("certview.radar.rescan", () => radar.scan())
+      vscode.commands.registerCommand("certview.radar.rescan", () => radar.scan()),
+      vscode.commands.registerCommand("certview.radar.checkRevocation", () => radar.scan(true))
     );
     if (vscode.workspace.getConfiguration("certview.radar").get<boolean>("scanOnStartup", true) && vscode.workspace.workspaceFolders?.length) {
       void radar.scan().then(result => radar.notify(result));
@@ -71,11 +73,11 @@ export class CertificateRadar implements vscode.TreeDataProvider<RadarItem>, vsc
       .sort((a, b) => SEVERITY_ORDER[a.finding.severity] - SEVERITY_ORDER[b.finding.severity] || a.entry.file.fsPath.localeCompare(b.entry.file.fsPath));
   }
 
-  scan(): Promise<RadarScanResult> {
+  scan(checkRevocation = false): Promise<RadarScanResult> {
     if (!this.scanning) {
       const scanning = Promise.resolve(vscode.window.withProgress(
         { location: { viewId: RADAR_VIEW_ID }, title: "CertView Radar: scanning certificates" },
-        (_progress, token) => this.runScan(token)
+        (_progress, token) => this.runScan(token, checkRevocation)
       ));
       this.scanning = scanning;
       const clear = (): void => { this.scanning = undefined; };
@@ -84,7 +86,7 @@ export class CertificateRadar implements vscode.TreeDataProvider<RadarItem>, vsc
     return this.scanning;
   }
 
-  private async runScan(token: vscode.CancellationToken): Promise<RadarScanResult> {
+  private async runScan(token: vscode.CancellationToken, checkRevocation: boolean): Promise<RadarScanResult> {
     const workspaceConfig = vscode.workspace.getConfiguration("certview.workspace");
     const settings = normalizeWorkspaceScanSettings({ excludeGlobs: workspaceConfig.get("excludeGlobs") });
     const uris = await vscode.workspace.findFiles(SUPPORTED_WORKSPACE_FILE_GLOB, buildWorkspaceExcludeGlob(settings.excludeGlobs), RADAR_MAX_FILES + 1, token);
@@ -97,6 +99,7 @@ export class CertificateRadar implements vscode.TreeDataProvider<RadarItem>, vsc
       vault: this.context.secrets,
       warningDays: vscode.workspace.getConfiguration("certview").get<number>("warningDaysBeforeExpiry", 30),
       isCancelled: () => token.isCancellationRequested,
+      checkRevocation: checkRevocation ? checkChainRevocation : undefined,
     });
     this.result = result;
     if (this.treeView) this.treeView.message = describeRadarScan(result, limitReached ? RADAR_MAX_FILES : undefined);

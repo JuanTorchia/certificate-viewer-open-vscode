@@ -8,6 +8,55 @@ const PBES2_OID = "1.2.840.113549.1.5.13";
 const PBKDF2_OID = "1.2.840.113549.1.5.12";
 const PKCS12_PBE_OID_PREFIX = "1.2.840.113549.1.12.1.";
 
+export interface Pkcs12Algorithms {
+  encryption: string[];
+  mac?: string;
+  legacy: boolean;
+}
+
+const ALGORITHM_NAMES: Record<string, string> = {
+  "1.2.840.113549.1.12.1.3": "3DES-CBC (PKCS#12 PBE/SHA-1)",
+  "1.2.840.113549.1.12.1.6": "RC2-40-CBC (PKCS#12 PBE/SHA-1)",
+  "2.16.840.1.101.3.4.1.2": "AES-128-CBC",
+  "2.16.840.1.101.3.4.1.22": "AES-192-CBC",
+  "2.16.840.1.101.3.4.1.42": "AES-256-CBC",
+  "1.3.14.3.2.26": "SHA-1",
+  "2.16.840.1.101.3.4.2.1": "SHA-256",
+  "2.16.840.1.101.3.4.2.2": "SHA-384",
+  "2.16.840.1.101.3.4.2.3": "SHA-512",
+};
+
+/** Reads container algorithms without decrypting or exposing key material. */
+export function inspectPkcs12Algorithms(raw: Uint8Array): Pkcs12Algorithms {
+  const root = forge.asn1.fromDer(forge.util.createBuffer(Buffer.from(raw).toString("binary")));
+  const pfx = asn1Children(root) ?? [];
+  const digestAlgorithm = asn1Children(asn1Children(asn1Children(pfx[2])?.[0])?.[0])?.[0];
+  const macOid = asn1Oid(digestAlgorithm);
+  const found = new Set<string>();
+  const visit = (node: forge.asn1.Asn1): void => {
+    const values = asn1Children(node);
+    if (values) {
+      const oid = asn1Oid(values[0]);
+      if (oid === PBES2_OID) {
+        const parameters = asn1Children(values[1]);
+        const cipherOid = asn1Oid(asn1Children(parameters?.[1])?.[0]);
+        if (cipherOid) found.add(ALGORITHM_NAMES[cipherOid] ?? cipherOid);
+      } else if (oid?.startsWith(PKCS12_PBE_OID_PREFIX)) {
+        found.add(ALGORITHM_NAMES[oid] ?? oid);
+      }
+      values.forEach(visit);
+      return;
+    }
+    if (node.type === forge.asn1.Type.OCTETSTRING && typeof node.value === "string") {
+      try { visit(forge.asn1.fromDer(forge.util.createBuffer(node.value), false)); } catch { /* encrypted or ordinary bytes */ }
+    }
+  };
+  visit(root);
+  const encryption = [...found];
+  const mac = macOid ? (ALGORITHM_NAMES[macOid] ?? macOid) : undefined;
+  return { encryption, mac, legacy: encryption.some(name => /RC2-40|3DES|SHA-1/i.test(name)) || mac === "SHA-1" };
+}
+
 export class Pkcs12PasswordError extends Error {
   constructor() {
     super("PKCS#12: invalid password or failed MAC verification");

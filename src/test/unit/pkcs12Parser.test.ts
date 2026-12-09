@@ -1,8 +1,10 @@
 import * as assert from "assert";
+import { execFileSync } from "child_process";
 import * as fs from "fs";
+import * as os from "os";
 import * as path from "path";
 import * as forge from "node-forge";
-import { extractPkcs12CertPems, parsePkcs12, Pkcs12PasswordError } from "../../parsers/pkcs12Parser";
+import { extractPkcs12CertPems, inspectPkcs12Algorithms, parsePkcs12, Pkcs12PasswordError } from "../../parsers/pkcs12Parser";
 
 const FIXTURES = path.resolve(__dirname, "../fixtures/certs/malformed/pkcs12");
 const PKCS12_FIXTURES = {
@@ -14,6 +16,49 @@ const PKCS12_FIXTURES = {
 const readBin = (f: keyof typeof PKCS12_FIXTURES): Buffer => fs.readFileSync(PKCS12_FIXTURES[f]);
 
 suite("pkcs12Parser — corrupt input handling", () => {
+  test("identifies legacy RC2-40, 3DES and SHA-1 MAC algorithms", () => {
+    const rc2 = inspectPkcs12Algorithms(minimalPfxWithVisibleAlgorithm(pkcs12PbeAlgorithm("\x01", "1.2.840.113549.1.12.1.6")));
+    assert.deepStrictEqual(rc2.encryption, ["RC2-40-CBC (PKCS#12 PBE/SHA-1)"]);
+    assert.strictEqual(rc2.legacy, true);
+
+    const tripleDes = inspectPkcs12Algorithms(minimalPfxWithVisibleAlgorithm(pkcs12PbeAlgorithm("\x01")));
+    assert.deepStrictEqual(tripleDes.encryption, ["3DES-CBC (PKCS#12 PBE/SHA-1)"]);
+    assert.strictEqual(tripleDes.legacy, true);
+  });
+
+  test("opens an OpenSSL legacy RC2-40 3DES SHA-1 store", () => {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "certview-legacy-p12-"));
+    try {
+      const keys = forge.pki.rsa.generateKeyPair({ bits: 2048, e: 0x10001 });
+      const cert = forge.pki.createCertificate();
+      cert.publicKey = keys.publicKey;
+      cert.serialNumber = "01";
+      cert.validity.notBefore = new Date(Date.now() - 60_000);
+      cert.validity.notAfter = new Date(Date.now() + 86_400_000);
+      cert.setSubject([{ name: "commonName", value: "legacy.example.test" }]);
+      cert.setIssuer([{ name: "commonName", value: "legacy.example.test" }]);
+      cert.sign(keys.privateKey, forge.md.sha256.create());
+      const keyPath = path.join(directory, "key.pem");
+      const certPath = path.join(directory, "cert.pem");
+      const storePath = path.join(directory, "legacy.p12");
+      fs.writeFileSync(keyPath, forge.pki.privateKeyToPem(keys.privateKey), { mode: 0o600 });
+      fs.writeFileSync(certPath, forge.pki.certificateToPem(cert));
+      execFileSync("openssl", [
+        "pkcs12", "-export", "-legacy", "-inkey", keyPath, "-in", certPath, "-out", storePath,
+        "-passout", "pass:changeit", "-name", "legacy", "-keypbe", "PBE-SHA1-3DES",
+        "-certpbe", "PBE-SHA1-RC2-40", "-macalg", "sha1",
+      ]);
+
+      const pfx = fs.readFileSync(storePath);
+      const algorithms = inspectPkcs12Algorithms(pfx);
+      assert.ok(algorithms.encryption.some(value => value.includes("RC2-40")));
+      assert.ok(algorithms.encryption.some(value => value.includes("3DES")));
+      assert.strictEqual(algorithms.mac, "SHA-1");
+      assert.strictEqual(parsePkcs12(pfx, "changeit")[0].subject.commonName, "legacy.example.test");
+    } finally {
+      fs.rmSync(directory, { recursive: true, force: true });
+    }
+  });
   test("distinguishes wrong passwords from generic parser failures", () => {
     assert.throws(
       () => parsePkcs12(readBin("wrong-password.p12"), "incorrect-password"),
@@ -236,10 +281,10 @@ function pbes2Algorithm(iterations: string): forge.asn1.Asn1 {
   ]);
 }
 
-function pkcs12PbeAlgorithm(iterations: string): forge.asn1.Asn1 {
+function pkcs12PbeAlgorithm(iterations: string, oid = "1.2.840.113549.1.12.1.3"): forge.asn1.Asn1 {
   const asn1 = forge.asn1;
   return asn1.create(asn1.Class.UNIVERSAL, asn1.Type.SEQUENCE, true, [
-    asn1.create(asn1.Class.UNIVERSAL, asn1.Type.OID, false, asn1.oidToDer("1.2.840.113549.1.12.1.3").getBytes()),
+      asn1.create(asn1.Class.UNIVERSAL, asn1.Type.OID, false, asn1.oidToDer(oid).getBytes()),
     asn1.create(asn1.Class.UNIVERSAL, asn1.Type.SEQUENCE, true, [
       asn1.create(asn1.Class.UNIVERSAL, asn1.Type.OCTETSTRING, false, "12345678"),
       asn1.create(asn1.Class.UNIVERSAL, asn1.Type.INTEGER, false, iterations),

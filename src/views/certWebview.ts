@@ -6,6 +6,8 @@ import { CsrInfo } from "../parsers/csrParser";
 import { describeValidity, formatDate, formatRelativeExpiry, getCertDisplayName } from "../utils/formatters";
 import { BundleReview } from "../parsers/bundleReview";
 import { ChainConnection } from "../tools/hostChain";
+import { publicTlsLifetime } from "../models/publicTlsLifetime";
+import { RevocationResult } from "../revocation/revocationChecker";
 
 export function buildWebviewHtml(
   webview: vscode.Webview,
@@ -13,13 +15,14 @@ export function buildWebviewHtml(
   doc: ParsedDocument,
   warningDays: number,
   review?: BundleReview,
-  connection?: ChainConnection
+  connection?: ChainConnection,
+  revocation?: RevocationResult[]
 ): string {
   const scriptUri = webview.asWebviewUri(
     vscode.Uri.joinPath(extensionUri, "media", "webview.js")
   );
   const nonce = getNonce();
-  const payload = { ...buildPayload(doc, warningDays), bundleReview: serializeBundleReview(review), connection: serializeConnection(connection) };
+  const payload = { ...buildPayload(doc, warningDays, revocation), bundleReview: serializeBundleReview(review), connection: serializeConnection(connection) };
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -145,12 +148,12 @@ function serializeValidity(certs: CertificateInfo[], warningDays: number): Recor
   return summary && { status: summary.status, message: describeValidity(summary, warningDays) };
 }
 
-function buildPayload(doc: ParsedDocument, warningDays: number): Record<string, unknown> {
+function buildPayload(doc: ParsedDocument, warningDays: number, revocation?: RevocationResult[]): Record<string, unknown> {
   switch (doc.type) {
     case "certificates":
-      return { type: "certificates", certs: doc.items.map(c => serializeCert(c, warningDays)), warningDays, keystore: doc.keystore, validity: serializeValidity(doc.items, warningDays) };
+      return { type: "certificates", certs: doc.items.map((c, index) => serializeCert(c, warningDays, revocation?.[index])), warningDays, keystore: doc.keystore, validity: serializeValidity(doc.items, warningDays) };
     case "bundle":
-      return { type: "bundle", certs: doc.certificates.map(c => serializeCert(c, warningDays)), keys: doc.keys, warningDays, validity: serializeValidity(doc.certificates, warningDays) };
+      return { type: "bundle", certs: doc.certificates.map((c, index) => serializeCert(c, warningDays, revocation?.[index])), keys: doc.keys, warningDays, validity: serializeValidity(doc.certificates, warningDays) };
     case "csr":
       return { type: "csr", csrs: doc.items.map(serializeCsr) };
     case "crl":
@@ -188,8 +191,9 @@ function serializeCsr(csr: CsrInfo): Record<string, unknown> {
   };
 }
 
-function serializeCert(cert: CertificateInfo, warningDays: number): Record<string, unknown> {
+function serializeCert(cert: CertificateInfo, warningDays: number, revocation?: RevocationResult): Record<string, unknown> {
   const status = getCertificateStatus(cert, warningDays);
+  const lifetime = publicTlsLifetime(cert);
   return {
     displayName: getCertDisplayName(cert.subject, cert.serialNumber),
     version: cert.version,
@@ -215,6 +219,16 @@ function serializeCert(cert: CertificateInfo, warningDays: number): Record<strin
     notBefore: formatDate(cert.validity.notBefore),
     notAfter: formatDate(cert.validity.notAfter),
     relExpiry: formatRelativeExpiry(cert.validity.notAfter),
+    renewBefore: formatDate(lifetime.renewBefore),
+    sc081: {
+      publicWebPki: lifetime.publicWebPki,
+      validityDays: lifetime.validityDays,
+      maximumDays: lifetime.maximumDays,
+      compliant: lifetime.compliant,
+      nextMaximumDays: lifetime.nextReduction?.maximumDays,
+      nextEffective: lifetime.nextReduction && formatDate(lifetime.nextReduction.effective),
+    },
+    revocation,
     status,
     sans: cert.subjectAltNames,
     keyUsage: cert.keyUsage,

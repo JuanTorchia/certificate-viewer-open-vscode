@@ -5,6 +5,8 @@ import { MAX_INPUT_BYTES } from "../parsers/limits";
 import { isPemContent } from "../parsers/pemParser";
 import { keystoreVaultKey, PasswordVault, unlockKeystore } from "../utils/keystoreUnlock";
 import { inspectCertificates, inspectPemChainOrder, RadarFinding } from "./radarRules";
+import { RevocationResult } from "../revocation/revocationChecker";
+import { getCertDisplayName } from "../utils/formatters";
 
 export interface RadarFile {
   uri: string;
@@ -33,6 +35,7 @@ export interface RadarScanDependencies {
   vault: PasswordVault;
   warningDays: number;
   isCancelled?(): boolean;
+  checkRevocation?(certificates: CertificateInfo[]): Promise<RevocationResult[]>;
 }
 
 /**
@@ -70,17 +73,30 @@ async function scanFile(file: RadarFile, deps: RadarScanDependencies): Promise<R
     if (!unlocked) {
       return [{ severity: "info", kind: "keystore-locked", message: "Password-protected keystore not scanned. Open it and choose Remember to include it." }];
     }
-    return inspectCertificates(certificatesOf(await deps.parseCertificates(unlocked.value.pems, file.fsPath)), deps.warningDays);
+    const certs = certificatesOf(await deps.parseCertificates(unlocked.value.pems, file.fsPath));
+    return [...inspectCertificates(certs, deps.warningDays), ...await revocationFindings(certs, deps)];
   }
 
   const parsed = await deps.parse(file.uri, file.fsPath);
   const certs = certificatesOf(parsed);
   const findings = inspectCertificates(certs, deps.warningDays);
+  findings.push(...await revocationFindings(certs, deps));
   if (certs.length > 1) {
     const text = Buffer.from(await deps.readFile(file.uri)).toString("utf8");
     if (isPemContent(text)) findings.push(...inspectPemChainOrder(text));
   }
   return findings;
+}
+
+async function revocationFindings(certs: CertificateInfo[], deps: RadarScanDependencies): Promise<RadarFinding[]> {
+  if (!deps.checkRevocation || certs.length === 0) return [];
+  const checked = await deps.checkRevocation(certs);
+  return checked.map((item, index) => ({
+    severity: item.status === "revoked" ? "error" : item.status === "unknown" ? "warning" : "info",
+    kind: item.status === "revoked" ? "revoked" : item.status === "good" ? "revocation-good" : "revocation-unknown",
+    certificate: getCertDisplayName(certs[index].subject, certs[index].serialNumber),
+    message: `${item.method}: ${item.status.toUpperCase()} — ${item.detail}`,
+  }));
 }
 
 function certificatesOf(parsed: ParsedDocument): CertificateInfo[] {

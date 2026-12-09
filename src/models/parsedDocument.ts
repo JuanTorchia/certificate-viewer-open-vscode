@@ -7,6 +7,11 @@ export interface KeystoreSummary {
   entries?: Array<{ alias: string; kind: "private-key" | "trusted-certificate" | "secret-key"; certificates: number }>;
   /** Set by the editor when the password came from VS Code's secret storage. */
   passwordRemembered?: boolean;
+  algorithms?: {
+    encryption: string[];
+    mac?: string;
+    legacy: boolean;
+  };
 }
 
 export interface CertificateDocument {
