@@ -397,6 +397,8 @@
     "test:bundle": "node scripts/bundle-integration-tests.cjs",
     "fixtures:local": "node scripts/generate-local-fixtures.js",
     "demo:gif": "node scripts/generate-demo-gif.cjs",
+    "links:check": "node scripts/check-external-links.cjs",
+    "links:test": "node --test scripts/check-external-links.test.cjs",
     "lint": "eslint src --ext ts",
     "package": "vsce package --no-dependencies",
     "package:contents": "vsce ls --no-dependencies",

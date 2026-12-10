@@ -22,7 +22,7 @@ Use this map to find the right part of the project before opening a PR.
 - `src/test/unit`: fast tests for parsers, models, formatting, lint findings, and document parsing.
 - `src/test/suite`: VS Code integration tests for custom editor behavior, tree provider behavior, diagnostics, and open behavior.
 - `src/test/fixtures`: synthetic certificates, malformed files, bundles, CRLs, and keys used by tests. Do not add private or production material.
-- `scripts`: maintainer and fixture helpers, including local fixture generation and VSIX package auditing.
+- `scripts`: maintainer and fixture helpers, including local fixture generation, VSIX package auditing, and the external-link checker.
 - `.github`: issue templates, pull request template, Dependabot, CodeQL, CI, packaging, and publish automation.
 - `README.md`, `CHANGELOG.md`, `ROADMAP.md`, `SECURITY.md`, `CONTRIBUTING.md`: user-facing and contributor-facing project documentation.
 - `.vscodeignore`, `package.json`, `esbuild.js`, `pnpm-lock.yaml`: extension packaging, scripts, dependency policy, and bundle configuration.
@@ -73,6 +73,17 @@ pnpm test
 ```
 
 `pnpm package:ci` builds the VSIX and audits its contents. CI runs the same packaging smoke check on PRs and uploads the generated VSIX as a workflow artifact for maintainer review.
+
+### External link check
+
+The `External links` workflow checks Markdown links and images in the README, community files, docs, examples, and Marketplace metadata on every pull request and weekly. It reports the exact source file, line, and URL for each failure. Run the local checks with Node directly; they do not need installed dependencies:
+
+```powershell
+node --test scripts/check-external-links.test.cjs
+node scripts/check-external-links.cjs
+```
+
+The checker has bounded concurrency and timeouts, retries `429`/`5xx`/network failures, fails permanently on other `4xx` responses, and ignores intentionally local example domains. The deliberately broken fixture under `scripts/fixtures/broken-links` is only used by the workflow and is outside the documentation scan. See [docs/external-link-check.md](docs/external-link-check.md) for the full retry policy and ignore rules.
 
 ## Pre-Merge Security Review
 

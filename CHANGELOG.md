@@ -2,6 +2,17 @@
 
 All notable changes to CertView are documented here.
 
+## Unreleased
+
+### CI
+
+- Add a scheduled and pull-request external-link check for README, community
+  files, docs, examples, and Marketplace metadata. It uses bounded timeouts and
+  concurrency, retries temporary `429`/`5xx`/network failures, treats other
+  `4xx` responses as permanent, ignores intentionally local example domains,
+  and reports the exact source file and URL. A deliberately broken fixture in
+  `scripts/fixtures/broken-links` proves the check fails.
+
 ## 0.14.2 - 2026-12-09
 
 ### Documentation

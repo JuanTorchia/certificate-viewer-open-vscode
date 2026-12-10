@@ -1,0 +1,46 @@
+name: External links
+
+on:
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check documentation links
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      - name: Test link checker logic
+        run: node --test scripts/check-external-links.test.cjs
+
+      - name: Verify the checker fails on a broken fixture
+        run: |
+          set +e
+          node scripts/check-external-links.cjs --root scripts/fixtures/broken-links > "$RUNNER_TEMP/fixture-output.log" 2>&1
+          status=$?
+          set -e
+          cat "$RUNNER_TEMP/fixture-output.log"
+          if [ "$status" -eq 0 ]; then
+            echo "::error::The deliberately broken fixture passed; the link checker is not detecting failures."
+            exit 1
+          fi
+          if ! grep -q "FAIL scripts/fixtures/broken-links/README.md" "$RUNNER_TEMP/fixture-output.log" || ! grep -q "https://link-check-fixture.certview.zz/" "$RUNNER_TEMP/fixture-output.log"; then
+            echo "::error::The broken fixture failed for the wrong reason; expected the fixture path and the fixture URL in the failure report."
+            exit 1
+          fi
+
+      - name: Check documentation links
+        run: node scripts/check-external-links.cjs
