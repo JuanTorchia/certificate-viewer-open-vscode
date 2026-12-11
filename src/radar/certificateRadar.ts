@@ -98,6 +98,7 @@ export class CertificateRadar implements vscode.TreeDataProvider<RadarItem>, vsc
       parseCertificates: (pems, fsPath) => this.lintWorker.parseCertificates(pems, fsPath),
       vault: this.context.secrets,
       warningDays: vscode.workspace.getConfiguration("certview").get<number>("warningDaysBeforeExpiry", 30),
+      clientAuthNotice: vscode.workspace.getConfiguration("certview.radar").get<boolean>("clientAuthNotice", true),
       isCancelled: () => token.isCancellationRequested,
       checkRevocation: checkRevocation ? checkChainRevocation : undefined,
     });

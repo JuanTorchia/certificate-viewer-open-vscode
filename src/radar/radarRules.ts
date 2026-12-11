@@ -4,7 +4,7 @@ import { getCertDisplayName } from "../utils/formatters";
 import { publicTlsLifetime } from "../models/publicTlsLifetime";
 
 export type RadarSeverity = "error" | "warning" | "info";
-export type RadarKind = "expired" | "expiring" | "weak-key" | "self-signed" | "chain-order" | "keystore-locked" | "lifetime-limit" | "automation" | "revoked" | "revocation-good" | "revocation-unknown";
+export type RadarKind = "expired" | "expiring" | "weak-key" | "self-signed" | "chain-order" | "keystore-locked" | "lifetime-limit" | "automation" | "revoked" | "revocation-good" | "revocation-unknown" | "client-auth-eku";
 
 export interface RadarFinding {
   severity: RadarSeverity;
@@ -18,8 +18,17 @@ const MIN_RSA_BITS = 2048;
 const MIN_EC_BITS = 256;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+export interface RadarRuleOptions {
+  now?: number;
+  /** Notice for public TLS leaves that still assert clientAuth (Chrome Root Program Policy 1.8 §1.3.2). */
+  clientAuthNotice?: boolean;
+}
+
+// Chrome Root Program Policy 1.8 §1.3.2: subscriber certificates issued on or after this date must assert only id-kp-serverAuth.
+const CHROME_SERVER_AUTH_ONLY = Date.parse("2027-03-15T00:00:00Z");
+
 /** Findings for the certificates of one file. Pure: the caller parses the file. */
-export function inspectCertificates(certs: CertificateInfo[], warningDays: number, now: number = Date.now()): RadarFinding[] {
+export function inspectCertificates(certs: CertificateInfo[], warningDays: number, { now = Date.now(), clientAuthNotice = true }: RadarRuleOptions = {}): RadarFinding[] {
   const findings: RadarFinding[] = [];
   for (const cert of certs) {
     const certificate = getCertDisplayName(cert.subject, cert.serialNumber);
@@ -42,6 +51,12 @@ export function inspectCertificates(certs: CertificateInfo[], warningDays: numbe
       findings.push({ severity: "warning", kind: "automation", certificate, message: `${lifetime.validityDays}-day lifetime will exceed the ${lifetime.nextReduction.maximumDays}-day public TLS maximum from ${lifetime.nextReduction.effective.toISOString().slice(0, 10)}; automate renewal` });
     }
 
+    if (clientAuthNotice && lifetime.publicWebPki && hasEku(cert, "clientAuth", "1.3.6.1.5.5.7.3.2") && hasEku(cert, "serverAuth", "1.3.6.1.5.5.7.3.1")) {
+      findings.push(cert.validity.notBefore.getTime() >= CHROME_SERVER_AUTH_ONLY
+        ? { severity: "warning", kind: "client-auth-eku", certificate, message: "Public TLS certificate asserts clientAuth; Chrome requires serverAuth-only certificates issued from 2027-03-15 (Chrome Root Program Policy 1.8 §1.3.2)" }
+        : { severity: "info", kind: "client-auth-eku", certificate, message: "Public TLS certificate also asserts clientAuth; Chrome requires serverAuth-only certificates issued from 2027-03-15 (Chrome Root Program Policy 1.8 §1.3.2), so renewals will drop clientAuth: use a private CA for mTLS client certificates" });
+    }
+
     if (cert.isSelfSigned && !cert.isCA) {
       findings.push({ severity: "info", kind: "self-signed", certificate, message: "Self-signed end-entity certificate" });
     }
@@ -54,6 +69,10 @@ export function inspectPemChainOrder(text: string): RadarFinding[] {
   return reviewPemBundle(text).findings
     .filter(finding => finding.code === "chain-order")
     .map(finding => ({ severity: "warning", kind: "chain-order", message: finding.message }));
+}
+
+function hasEku(cert: CertificateInfo, name: string, oid: string): boolean {
+  return cert.extendedKeyUsage.some(value => value === name || value === oid);
 }
 
 function weakKeyMessage(cert: CertificateInfo): string | undefined {

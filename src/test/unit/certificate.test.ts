@@ -5,6 +5,7 @@ import {
   getCertificateStatus,
   getDaysUntilExpiry,
   getExpiryDescription,
+  expiryWarningDays,
   CertificateInfo,
 } from "../../models/certificate";
 import { parseCertificateFile } from "../../parsers/certParser";
@@ -43,7 +44,7 @@ suite("getCertificateStatus", () => {
   test("returns 'valid' for cert valid for 100 days", () => {
     const now = new Date();
     const cert = makeCert(
-      new Date(now.getTime() - 86400000),
+      new Date(now.getTime() - 365 * 86400000),
       new Date(now.getTime() + 100 * 86400000)
     );
     assert.strictEqual(getCertificateStatus(cert), "valid");
@@ -53,7 +54,7 @@ suite("getCertificateStatus", () => {
     const now = new Date();
     const cert = makeCert(
       new Date(now.getTime() - 200 * 86400000),
-      new Date(now.getTime() - 86400000)
+      new Date(now.getTime() - 365 * 86400000)
     );
     assert.strictEqual(getCertificateStatus(cert), "expired");
   });
@@ -61,7 +62,7 @@ suite("getCertificateStatus", () => {
   test("returns 'expiring-soon' for cert expiring in 15 days (default threshold=30)", () => {
     const now = new Date();
     const cert = makeCert(
-      new Date(now.getTime() - 86400000),
+      new Date(now.getTime() - 365 * 86400000),
       new Date(now.getTime() + 15 * 86400000)
     );
     assert.strictEqual(getCertificateStatus(cert), "expiring-soon");
@@ -70,7 +71,7 @@ suite("getCertificateStatus", () => {
   test("returns 'expiring-soon' exactly at threshold boundary (30 days)", () => {
     const now = new Date();
     const cert = makeCert(
-      new Date(now.getTime() - 86400000),
+      new Date(now.getTime() - 365 * 86400000),
       new Date(now.getTime() + 30 * 86400000)
     );
     assert.strictEqual(getCertificateStatus(cert), "expiring-soon");
@@ -79,7 +80,7 @@ suite("getCertificateStatus", () => {
   test("returns 'valid' above threshold", () => {
     const now = new Date();
     const cert = makeCert(
-      new Date(now.getTime() - 86400000),
+      new Date(now.getTime() - 365 * 86400000),
       new Date(now.getTime() + 32 * 86400000)
     );
     assert.strictEqual(getCertificateStatus(cert), "valid");
@@ -97,11 +98,26 @@ suite("getCertificateStatus", () => {
   test("respects custom warningDays parameter", () => {
     const now = new Date();
     const cert = makeCert(
-      new Date(now.getTime() - 86400000),
+      new Date(now.getTime() - 365 * 86400000),
       new Date(now.getTime() + 15 * 86400000)
     );
     assert.strictEqual(getCertificateStatus(cert, 10), "valid");
     assert.strictEqual(getCertificateStatus(cert, 20), "expiring-soon");
+  });
+});
+
+suite("getCertificateStatus — short-lived certificates", () => {
+  test("caps the threshold at a third of the lifetime", () => {
+    const now = Date.now();
+    const issuedToday = makeCert(new Date(now - 3_600_000), new Date(now + 6 * 86400000 - 3_600_000));
+    assert.strictEqual(getCertificateStatus(issuedToday, 30), "valid", "fresh 6-day certificate is not expiring");
+    const lastDays = makeCert(new Date(now - 4.5 * 86400000), new Date(now + 1.5 * 86400000));
+    assert.strictEqual(getCertificateStatus(lastDays, 30), "expiring-soon");
+    assert.strictEqual(getExpiryDescription(issuedToday, 30), issuedToday.validity.notAfter.toLocaleDateString());
+    const fortySeven = makeCert(new Date(now - 10 * 86400000), new Date(now + 37 * 86400000));
+    assert.strictEqual(getCertificateStatus(fortySeven, 30), "valid", "47-day certificate warns at a third of its lifetime, not 30 days");
+    assert.strictEqual(expiryWarningDays(fortySeven, 30), 47 / 3);
+    assert.strictEqual(expiryWarningDays(makeCert(new Date(now - 300 * 86400000), new Date(now + 65 * 86400000)), 30), 30);
   });
 });
 
@@ -113,7 +129,7 @@ suite("getCertificateStatus — with real fixtures", () => {
 
   test("synthetic near-expiry cert returns 'expiring-soon'", () => {
     const now = new Date();
-    const cert = makeCert(new Date(now.getTime() - 86400000), new Date(now.getTime() + 10 * 86400000));
+    const cert = makeCert(new Date(now.getTime() - 365 * 86400000), new Date(now.getTime() + 10 * 86400000));
     assert.strictEqual(getCertificateStatus(cert, 30), "expiring-soon");
   });
 
@@ -136,7 +152,7 @@ suite("getDaysUntilExpiry", () => {
 
   test("returns approximately 10 days for synthetic near-expiry cert", () => {
     const now = new Date();
-    const cert = makeCert(new Date(now.getTime() - 86400000), new Date(now.getTime() + 10 * 86400000));
+    const cert = makeCert(new Date(now.getTime() - 365 * 86400000), new Date(now.getTime() + 10 * 86400000));
     const days = getDaysUntilExpiry(cert);
     assert.ok(days >= 0 && days <= 12, `Expected 0-12 days, got ${days}`);
   });

@@ -2,7 +2,7 @@
   "name": "certview",
   "displayName": "CertView: X.509 Certificate Inspector",
   "description": "Inspect X.509 certificates, SC-081 lifetime, revocation and keystores locally; validate cert-manager resources. No telemetry.",
-  "version": "0.14.2",
+  "version": "0.15.0",
   "publisher": "gmm",
   "license": "MIT",
   "packageManager": "pnpm@9.15.9",
@@ -354,6 +354,12 @@
           "default": true,
           "description": "Scan the workspace with the Certificate Radar when VS Code starts, and notify about expired or expiring certificates.",
           "markdownDescription": "Scan the workspace with the **Certificate Radar** when VS Code starts and show a notification when a certificate is expired or expires within `#certview.warningDaysBeforeExpiry#` days. The scan is local, honours `#certview.workspace.excludeGlobs#`, reads at most 2,000 files and opens keystores only with a remembered or empty password."
+        },
+        "certview.radar.clientAuthNotice": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show a Certificate Radar notice for public TLS certificates that assert both serverAuth and clientAuth.",
+          "markdownDescription": "Show a **Certificate Radar** notice for public TLS certificates that assert both `serverAuth` and `clientAuth`. The Chrome Root Program Policy 1.8 (§1.3.2) requires subscriber certificates issued on or after 2027-03-15 to assert only `serverAuth`: the notice is informational for earlier certificates and a warning for later ones. Use a private CA for mTLS client certificates."
         },
         "certview.remoteHosts.scanOnStartup": {
           "type": "boolean",

@@ -2,6 +2,19 @@
 
 All notable changes to CertView are documented here.
 
+## 0.15.0 - 2026-12-11
+
+### Added
+
+- Name ML-DSA-44/65/87, the twelve SLH-DSA parameter sets and Ed448 in CRL and CSR signature algorithms, and the CSR public key and subject for those algorithms (previously a raw OID or "Unknown"). Runtimes without ML-DSA/SLH-DSA key support still name the key from its SPKI OID.
+- Certificate Radar notes public TLS certificates that assert both serverAuth and clientAuth. Chrome Root Program Policy 1.8 §1.3.2 requires subscriber certificates issued on or after 2027-03-15 to assert only serverAuth: the finding is informational before that date and a warning after it. Disable it with `certview.radar.clientAuthNotice`.
+
+### Fixed
+
+- Revocation checks fall back to the CRL distribution point when the OCSP responder fails, times out or answers unknown, and the result names the method that answered.
+- The expiring threshold is capped at a third of the certificate lifetime, so freshly issued 6-day certificates are no longer always "expiring". Short-lived certificates without OCSP or CRL are reported as exempt under the CA/B Forum Baseline Requirements instead of a bare unknown, as an informational Radar finding.
+- Name the ECDSA-with-SHA384 CSR signature correctly (it was labelled SHA512withECDSA).
+
 ## 0.14.2 - 2026-12-09
 
 ### Documentation

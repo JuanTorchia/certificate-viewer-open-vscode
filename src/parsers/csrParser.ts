@@ -2,6 +2,7 @@ import * as crypto from "crypto";
 import * as forge from "node-forge";
 import { CertificateSubject } from "../models/certificate";
 import { splitPemBlocks, base64ToDer } from "./pemParser";
+import { signatureAlgorithmName } from "./certParser";
 
 export interface CsrInfo {
   pem: string;
@@ -127,51 +128,44 @@ function tryParseForgeCsr(pem: string): forge.pki.CertificateSigningRequest | un
   try { return forge.pki.certificationRequestFromPem(pem); } catch { return undefined; }
 }
 
-/**
- * Extracts the subject RDN from CSR DER bytes.
- * Walks the ASN.1 manually: SEQUENCE > SEQUENCE(CertReqInfo) > SEQUENCE(subject).
- */
-function extractCsrSubject(der: Uint8Array): CertificateSubject {
+/** Top-level PKCS#10 parts: CertificationRequestInfo subject and SPKI, and the outer signature AlgorithmIdentifier. */
+function csrParts(der: Uint8Array): { subject?: Uint8Array; spki?: Uint8Array; signatureOid?: string } {
   try {
-    // CertificationRequestInfo starts at the inner SEQUENCE
-    // der[0] = 0x30 (outer SEQUENCE)
-    const certReqInfo = getSequenceContent(der, 0);
-    if (!certReqInfo) return {};
-
-    // Skip version INTEGER (first element)
-    const versionHeaderSize = getHeaderSize(certReqInfo, 0);
-    const versionLen = getElementLength(certReqInfo, 0);
-    const subjectOffset = versionHeaderSize + versionLen;
-
-    const subjectBytes = getElement(certReqInfo, subjectOffset);
-    if (!subjectBytes) return {};
-
-    return parseRdn(subjectBytes);
+    const root = forge.asn1.fromDer(Buffer.from(der).toString("binary"));
+    const [info, algorithm] = root.value as forge.asn1.Asn1[];
+    const [, subject, spki] = info.value as forge.asn1.Asn1[];
+    const oidNode = (algorithm.value as forge.asn1.Asn1[])[0];
+    const bytes = (node: forge.asn1.Asn1): Buffer => Buffer.from(forge.asn1.toDer(node).getBytes(), "binary");
+    return { subject: bytes(subject), spki: bytes(spki), signatureOid: forge.asn1.derToOid(oidNode.value as string) };
   } catch {
     return {};
   }
 }
 
+function extractCsrSubject(der: Uint8Array): CertificateSubject {
+  const subject = csrParts(der).subject;
+  return subject ? parseRdn(subject) : {};
+}
+
 function extractCsrPublicKey(der: Uint8Array): { algorithm: string; display: string; keySize?: number; curve?: string; exponent?: string; publicKeyPem?: string; spkiFingerprints?: { sha1: string; sha256: string } } {
+  const spki = csrParts(der).spki;
+  if (!spki) return { algorithm: "Unknown", display: "Unknown" };
   try {
-    // Try importing as a public key via spki extraction
-    // CertReqInfo: version, subject, subjectPublicKeyInfo
-    const certReqInfo = getSequenceContent(der, 0);
-    if (!certReqInfo) return { algorithm: "Unknown", display: "Unknown" };
+    const key = crypto.createPublicKey({ key: Buffer.from(spki), format: "der", type: "spki" });
+    if (key.asymmetricKeyType) return keyInfoFromObject(key);
+  } catch { /* named from the SPKI OID below */ }
+  // Runtimes without support for the key type (ML-DSA, SLH-DSA before Node 24) still get the algorithm name.
+  const algorithm = spkiAlgorithmName(spki);
+  return { algorithm, display: algorithm, spkiFingerprints: { sha1: fingerprint(Buffer.from(spki), "sha1"), sha256: fingerprint(Buffer.from(spki), "sha256") } };
+}
 
-    const versionHeaderSize = getHeaderSize(certReqInfo, 0);
-    const versionLen = getElementLength(certReqInfo, 0);
-    const subjectOffset = versionHeaderSize + versionLen;
-    const subjectHeaderSize = getHeaderSize(certReqInfo, subjectOffset);
-    const subjectLen = getElementLength(certReqInfo, subjectOffset);
-    const spkiOffset = subjectOffset + subjectHeaderSize + subjectLen;
-
-    const spkiBytes = getElement(certReqInfo, spkiOffset);
-    if (!spkiBytes) return { algorithm: "Unknown", display: "Unknown" };
-
-    return keyInfoFromObject(crypto.createPublicKey({ key: Buffer.from(spkiBytes), format: "der", type: "spki" }));
+function spkiAlgorithmName(spki: Uint8Array): string {
+  try {
+    const node = forge.asn1.fromDer(Buffer.from(spki).toString("binary"));
+    const algorithm = (node.value as forge.asn1.Asn1[])[0];
+    return signatureAlgorithmName(forge.asn1.derToOid((algorithm.value as forge.asn1.Asn1[])[0].value as string));
   } catch {
-    return { algorithm: "Unknown", display: "Unknown" };
+    return "Unknown";
   }
 }
 
@@ -240,59 +234,17 @@ function fingerprint(bytes: Buffer, algorithm: "sha1" | "sha256"): string {
 }
 
 function detectCsrSignatureAlgorithm(der: Uint8Array): string {
-  // The algorithm OID is in the AlgorithmIdentifier at the end of the outer SEQUENCE.
-  // Common OIDs:
-  const OID_MAP: Record<string, string> = {
-    "2a864886f70d01010b": "SHA256withRSA",
-    "2a864886f70d01010d": "SHA512withRSA",
-    "2a864886f70d010105": "SHA1withRSA",
-    "2a8648ce3d040302":   "SHA256withECDSA",
-    "2a8648ce3d040303":   "SHA512withECDSA",
-  };
-
-  try {
-    // Scan for known OID bytes
-    const hex = Buffer.from(der).toString("hex");
-    for (const [oidHex, name] of Object.entries(OID_MAP)) {
-      if (hex.includes(oidHex)) return name;
-    }
-  } catch { /* ignore */ }
-  return "Unknown";
+  const oid = csrParts(der).signatureOid;
+  return oid ? LEGACY_CSR_SIGNATURE_NAMES[oid] ?? signatureAlgorithmName(oid) : "Unknown";
 }
 
-// ── Minimal ASN.1 helpers ─────────────────────────────────────────────────────
-
-function getElementLength(buf: Uint8Array, offset: number): number {
-  if (offset >= buf.length) return 0;
-  const lenByte = buf[offset + 1];
-  if (lenByte < 0x80) return lenByte;
-  const numBytes = lenByte & 0x7f;
-  let len = 0;
-  for (let i = 0; i < numBytes; i++) {
-    len = (len << 8) | buf[offset + 2 + i];
-  }
-  return len;
-}
-
-function getHeaderSize(buf: Uint8Array, offset: number): number {
-  const lenByte = buf[offset + 1];
-  if (lenByte < 0x80) return 2;
-  return 2 + (lenByte & 0x7f);
-}
-
-function getSequenceContent(buf: Uint8Array, offset: number): Uint8Array | null {
-  if (buf[offset] !== 0x30) return null;
-  const headerSize = getHeaderSize(buf, offset);
-  const len = getElementLength(buf, offset);
-  return buf.slice(offset + headerSize, offset + headerSize + len);
-}
-
-function getElement(buf: Uint8Array, offset: number): Uint8Array | null {
-  if (offset >= buf.length) return null;
-  const headerSize = getHeaderSize(buf, offset);
-  const len = getElementLength(buf, offset);
-  return buf.slice(offset, offset + headerSize + len);
-}
+const LEGACY_CSR_SIGNATURE_NAMES: Record<string, string> = {
+  "1.2.840.113549.1.1.11": "SHA256withRSA",
+  "1.2.840.113549.1.1.13": "SHA512withRSA",
+  "1.2.840.113549.1.1.5": "SHA1withRSA",
+  "1.2.840.10045.4.3.2": "SHA256withECDSA",
+  "1.2.840.10045.4.3.3": "SHA384withECDSA",
+};
 
 // OID string → RDN attribute name
 const RDN_ATTR: Record<string, string> = {

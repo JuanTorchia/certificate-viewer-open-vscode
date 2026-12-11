@@ -85,8 +85,18 @@ export function getCertificateStatus(
   const daysUntilExpiry = Math.floor(
     (cert.validity.notAfter.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)
   );
-  if (daysUntilExpiry <= warningDays) return "expiring-soon";
+  if (daysUntilExpiry <= expiryWarningDays(cert, warningDays)) return "expiring-soon";
   return "valid";
+}
+
+/**
+ * Warning threshold relative to the certificate lifetime: the configured days, capped at a third of
+ * the validity period so short-lived certificates (for example 6-day ACME certificates) are not
+ * reported as expiring from the moment they are issued.
+ */
+export function expiryWarningDays(cert: CertificateInfo, warningDays: number): number {
+  const lifetimeDays = (cert.validity.notAfter.getTime() - cert.validity.notBefore.getTime()) / (1000 * 60 * 60 * 24);
+  return Math.min(warningDays, lifetimeDays / 3);
 }
 
 export function getDaysUntilExpiry(cert: CertificateInfo): number {
@@ -98,7 +108,7 @@ export function getDaysUntilExpiry(cert: CertificateInfo): number {
 export function getExpiryDescription(cert: CertificateInfo, warningDays: number): string {
   const days = getDaysUntilExpiry(cert);
   if (days < 0) return `Expired ${Math.abs(days)}d ago`;
-  if (days <= warningDays) return `Expires in ${days}d`;
+  if (days <= expiryWarningDays(cert, warningDays)) return `Expires in ${days}d`;
   return cert.validity.notAfter.toLocaleDateString();
 }
 
