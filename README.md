@@ -57,7 +57,7 @@ Double-click any certificate file and instantly see:
 - **Inspect Selection** — decode a certificate you selected or copied (PEM, PEM without headers, base64 DER, a Kubernetes `tls.crt` value, a JSON string with `\n`) without saving it to a file
 - **Fetch Certificate Chain from Host** — connect to `host[:port]`, see the chain the server sends, whether it is trusted and matches the name, and save it as a PEM bundle
 - **Remote Hosts Radar** — validate `certview-hosts.yaml` and scan its TLS endpoints into an urgency-sorted table with expiry, hostname, chain, self-signed, and weak-key status
-- **Opt-in revocation status** — authenticate OCSP responses when AIA advertises OCSP, otherwise verify a CRL distribution point, with timeouts and short-lived caching
+- **Opt-in revocation status** — authenticate OCSP responses when AIA advertises OCSP, verify a CRL distribution point when there is no OCSP URL or the responder fails, with timeouts and short-lived caching
 - **PEM syntax highlighting** — `BEGIN`/`END` boundaries and base64 bodies are colored when a `.pem` file is opened as text
 - **Keystore manager** — create and edit JKS/PKCS#12 stores, import/export entries, change aliases and passwords, convert formats, generate a self-signed certificate or CSR, and compare entries; all offline and free
 
@@ -203,14 +203,15 @@ Lint findings (expired or not-yet-valid certificates, missing SANs on TLS server
 
 The **Certificate Radar** view (Explorer sidebar) scans the workspace and lists every problem in one place:
 
-- expired certificates (error) and certificates expiring within `certview.warningDaysBeforeExpiry` days (warning)
+- expired certificates (error) and certificates expiring within `certview.warningDaysBeforeExpiry` days, capped at a third of the certificate lifetime so 6-day certificates are not always expiring (warning)
 - weak keys: RSA or DSA under 2048 bits, EC under 256 bits (warning)
 - self-signed end-entity certificates (info); self-signed root CAs are not reported
 - PEM chains in the wrong order (warning), the same check as the PEM bundle review
 - password-protected keystores that could not be read (info)
 - probable public TLS certificates over the current SC-081 maximum (error) or needing renewal automation before the next reduction (warning)
+- probable public TLS certificates that assert both serverAuth and clientAuth: [Chrome Root Program Policy 1.8 §1.3.2](https://googlechrome.github.io/chromerootprogram/crp/policy/) requires serverAuth-only certificates issued from 2027-03-15 (info before that date, warning after it; `certview.radar.clientAuthNotice`)
 
-The Radar runs when VS Code starts (`certview.radar.scanOnStartup`) and shows a notification only when something is expired or expiring, with **Show findings**. Click a finding to open the file; use the refresh button to rescan. It honours `certview.workspace.excludeGlobs`, reads at most 2,000 files, and skips files over 5 MB. Keystores are read only when they open without a password or with a password you chose to remember; the Radar never prompts. **Check Workspace Revocation Status** is a separate explicit network action. It prefers authenticated OCSP and otherwise verifies a CRL, uses a seven-second request timeout and a 10 MiB response limit, and caches results briefly. The CRL fallback supports issuers such as Let's Encrypt, whose OCSP service ended in 2025.
+The Radar runs when VS Code starts (`certview.radar.scanOnStartup`) and shows a notification only when something is expired or expiring, with **Show findings**. Click a finding to open the file; use the refresh button to rescan. It honours `certview.workspace.excludeGlobs`, reads at most 2,000 files, and skips files over 5 MB. Keystores are read only when they open without a password or with a password you chose to remember; the Radar never prompts. **Check Workspace Revocation Status** is a separate explicit network action. It prefers authenticated OCSP and verifies the CRL when there is no OCSP URL or the responder fails or times out (the result names the method that answered), uses a seven-second request timeout and a 10 MiB response limit, and caches results briefly. The CRL fallback supports issuers such as Let's Encrypt, whose OCSP service ended in 2025. Short-lived certificates (at most 7 days, 10 before 2026-03-15) without OCSP or CRL are reported as exempt under the CA/B Forum Baseline Requirements instead of a bare unknown.
 
 Sources: the official [CA/B Forum SC-081 ballot](https://cabforum.org/2025/04/11/ballot-sc081v3-introduce-schedule-of-reducing-validity-and-data-reuse-periods/),
 [RFC 9919 SHA-256 OCSP profile](https://www.rfc-editor.org/rfc/rfc9919.html), and
@@ -347,6 +348,7 @@ CertView is open to focused contributions in parsing, diagnostics, webview UX, t
 | `certview.bundleReview.enabled` | `true` | Review PEM bundles and certificate/key pairs: private key match, chain order, and missing intermediate. |
 | `certview.embeddedCertificates.enabled` | `true` | Show a hover and an Inspect certificate code lens on certificates embedded in text files. |
 | `certview.radar.scanOnStartup` | `true` | Scan the workspace with the Certificate Radar when VS Code starts, and notify about expired or expiring certificates. |
+| `certview.radar.clientAuthNotice` | `true` | Show a Certificate Radar notice for public TLS certificates that assert both serverAuth and clientAuth. |
 | `certview.remoteHosts.scanOnStartup` | `false` | Scan certview-hosts.yaml when VS Code starts. |
 | `certview.remoteHosts.parallelLimit` | `4` | Maximum number of remote TLS handshakes CertView runs in parallel. |
 | `certview.remoteHosts.timeoutSeconds` | `10` | Timeout in seconds for each remote TLS handshake. |
@@ -419,6 +421,10 @@ exported or converted.
 **Rate / report issues** — if CertView helps you, [leave a review on the Marketplace](https://marketplace.visualstudio.com/items?itemName=gmm.certview&ssr=false#review-details); bugs and gaps go to [GitHub issues](https://github.com/JuanTorchia/certificate-viewer-open-vscode/issues).
 
 ## Release Notes
+
+### 0.15.0
+
+- Revocation checks fall back to the CRL when OCSP fails or times out; short-lived certificates get a lifetime-relative expiry threshold and a revocation-exemption explanation; CRLs and CSRs signed with ML-DSA, SLH-DSA or Ed448 are named; the Certificate Radar notes public TLS certificates that still assert clientAuth.
 
 ### 0.14.2
 

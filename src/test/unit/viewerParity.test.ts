@@ -10,7 +10,7 @@ import { describeValidity } from "../../utils/formatters";
 const FIXTURES = path.resolve(__dirname, "../fixtures/certs");
 const DAY = 24 * 60 * 60 * 1000;
 
-function cert(notAfterInDays: number, notBeforeInDays = -10): CertificateInfo {
+function cert(notAfterInDays: number, notBeforeInDays = -365): CertificateInfo {
   return {
     pem: "", version: 3, serialNumber: "01", subject: {}, issuer: {},
     validity: { notBefore: new Date(Date.now() + notBeforeInDays * DAY), notAfter: new Date(Date.now() + notAfterInDays * DAY) },

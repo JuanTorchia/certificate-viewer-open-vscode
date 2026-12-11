@@ -8,6 +8,7 @@ import { parseDocument } from "../../parsers/documentParser";
 import { inspectCertificates, inspectPemChainOrder } from "../../radar/radarRules";
 import { describeRadarScan, RadarScanDependencies, scanForRadar, summarizeRadar } from "../../radar/radarScanner";
 import { keystoreVaultKey, PasswordVault } from "../../utils/keystoreUnlock";
+import { checkChainRevocation } from "../../revocation/revocationChecker";
 import { keyFixtures } from "../bundleKeyFixtures";
 import { buildJavaKeystore } from "../javaKeystoreFixtures";
 
@@ -19,7 +20,7 @@ function selfSigned(options: { cn: string; days: number; bits?: number; ca?: boo
   const cert = forge.pki.createCertificate();
   cert.publicKey = keys.publicKey;
   cert.serialNumber = crypto.randomBytes(8).toString("hex").replace(/^[89a-f]/, "1");
-  cert.validity.notBefore = new Date(Date.now() - Math.max(2, -options.days + 2) * DAY);
+  cert.validity.notBefore = new Date(Date.now() - Math.max(90, -options.days + 2) * DAY);
   cert.validity.notAfter = new Date(Date.now() + options.days * DAY);
   cert.setSubject([{ name: "commonName", value: options.cn }]);
   cert.setIssuer([{ name: "commonName", value: options.cn }]);
@@ -88,6 +89,38 @@ suite("Certificate Radar rules", function () {
     assert.deepStrictEqual(inspectCertificates([publicTls(47)], 30), []);
   });
 
+  test("scales the expiring threshold to short-lived certificates", () => {
+    const base = single(selfSigned({ ...ca, days: 365 }))[0];
+    const sixDay = (issuedDaysAgo: number): CertificateInfo => {
+      const notBefore = new Date(Date.now() - issuedDaysAgo * DAY);
+      return { ...base, isCA: false, isSelfSigned: false, validity: { notBefore, notAfter: new Date(notBefore.getTime() + 6 * DAY) } };
+    };
+    assert.deepStrictEqual(inspectCertificates([sixDay(0)], 30), []);
+    assert.deepStrictEqual(inspectCertificates([sixDay(2.5)], 30), []);
+    assert.deepStrictEqual(inspectCertificates([sixDay(4.5)], 30).map(f => [f.kind, f.message.split(" (")[0]]), [["expiring", "Expires in 1 day"]]);
+  });
+
+  test("notes public TLS certificates that still assert clientAuth", () => {
+    const base = single(selfSigned({ ...ca, days: 365 }))[0];
+    const publicTls = (notBefore: Date, extendedKeyUsage: string[]): CertificateInfo => ({
+      ...base,
+      isCA: false,
+      isSelfSigned: false,
+      validity: { notBefore, notAfter: new Date(notBefore.getTime() + 45 * DAY) },
+      subjectAltNames: [{ type: "dns", value: "public.example.test" }],
+      extendedKeyUsage,
+      extensions: [...base.extensions, { oid: "1.3.6.1.4.1.11129.2.4.2", name: "SCT", critical: false, value: "present" }],
+    });
+    const now = new Date(Date.now() - DAY);
+    const both = ["serverAuth", "clientAuth"];
+    assert.deepStrictEqual(inspectCertificates([publicTls(now, both)], 30).map(f => [f.severity, f.kind]), [["info", "client-auth-eku"]]);
+    assert.match(inspectCertificates([publicTls(now, both)], 30)[0].message, /2027-03-15.*Chrome Root Program Policy 1\.8/);
+    assert.deepStrictEqual(inspectCertificates([publicTls(new Date("2027-04-01T00:00:00Z"), ["1.3.6.1.5.5.7.3.1", "1.3.6.1.5.5.7.3.2"])], 30, { now: Date.parse("2027-04-02T00:00:00Z") }).map(f => [f.severity, f.kind]), [["warning", "client-auth-eku"]]);
+    assert.deepStrictEqual(inspectCertificates([publicTls(now, ["serverAuth"])], 30), []);
+    assert.deepStrictEqual(inspectCertificates([publicTls(now, both)], 30, { clientAuthNotice: false }), []);
+    assert.deepStrictEqual(inspectCertificates([{ ...publicTls(now, both), extensions: base.extensions }], 30), [], "private CA certificates are out of scope");
+  });
+
   test("reports self-signed end-entity certificates but not self-signed roots", () => {
     assert.deepStrictEqual(inspectCertificates(single(selfSigned({ cn: "leaf.example.test", days: 365 })), 30).map(f => [f.severity, f.kind]), [["info", "self-signed"]]);
     assert.deepStrictEqual(inspectCertificates(single(selfSigned(ca)), 30), []);
@@ -143,5 +176,19 @@ suite("Certificate Radar scanner", function () {
     vault.values.set(keystoreVaultKey(uri), "changeit");
     const unlocked = await scanForRadar([{ uri, fsPath: "/w/store.jks" }], deps({ [uri]: store }, vault));
     assert.deepStrictEqual(unlocked.files[0].findings.map(f => f.kind), ["expiring"]);
+  });
+
+  test("explains the revocation exemption of short-lived certificates instead of warning", async () => {
+    const pem = selfSigned({ cn: "leaf.example.test", days: 365 });
+    const sixDay = { ...parseCertificateFile(pem)[0], isSelfSigned: false, validity: { notBefore: new Date(), notAfter: new Date(Date.now() + 6 * DAY) } };
+    const uri = "file:///w/six-day.pem";
+    const result = await scanForRadar([{ uri, fsPath: "/w/six-day.pem" }], {
+      ...deps({ [uri]: Buffer.from(pem) }),
+      parse: async (): Promise<ParsedDocument> => ({ type: "certificates", items: [sixDay] }),
+      checkRevocation: async certs => (await checkChainRevocation([...certs, { ...certs[0], isCA: true }])).slice(0, 1),
+    });
+    const revocation = result.files[0].findings.find(f => f.kind === "revocation-unknown");
+    assert.strictEqual(revocation?.severity, "info");
+    assert.match(revocation?.message ?? "", /Baseline Requirements exempt it from OCSP and CRL/);
   });
 });

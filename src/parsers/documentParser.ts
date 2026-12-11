@@ -2,7 +2,7 @@ import * as path from "path";
 import * as crypto from "crypto";
 import * as forge from "node-forge";
 import { splitPemBlocks, isPemContent, isDerBuffer, detectFormat } from "./pemParser";
-import { parseCertificateFile } from "./certParser";
+import { parseCertificateFile, signatureAlgorithmName } from "./certParser";
 import { extractCertsFromPkcs7 } from "./pkcs7Parser";
 import { parseCsrDer, parseCsrFile } from "./csrParser";
 import { parseKeyFile, parseKeyPemBlocks } from "./keyParser";
@@ -165,7 +165,8 @@ function parseCrlDer(der: Buffer): { issuer: string; thisUpdate: string; nextUpd
     if (!tbs || !Array.isArray(tbs.value)) throw new Error("missing tbsCertList");
     const nodes = tbs.value as forge.asn1.Asn1[];
     let index = nodes[0]?.type === forge.asn1.Type.INTEGER ? 1 : 0;
-    const sigAlg = algorithmName(oidFromNode((nodes[index++]?.value as forge.asn1.Asn1[] | undefined)?.[0]));
+    const sigAlgOid = oidFromNode((nodes[index++]?.value as forge.asn1.Asn1[] | undefined)?.[0]);
+    const sigAlg = sigAlgOid ? signatureAlgorithmName(sigAlgOid) : undefined;
     const issuerNode = nodes[index++];
     const thisUpdateNode = nodes[index++];
     const nextUpdateNode = nodes[index]?.type === forge.asn1.Type.UTCTIME || nodes[index]?.type === forge.asn1.Type.GENERALIZEDTIME ? nodes[index++] : undefined;
@@ -223,17 +224,6 @@ function timeFromAsn1(node: forge.asn1.Asn1 | undefined): string {
 
 function oidFromNode(node: forge.asn1.Asn1 | undefined): string | undefined {
   return typeof node?.value === "string" ? forge.asn1.derToOid(node.value) : undefined;
-}
-
-function algorithmName(oid: string | undefined): string | undefined {
-  const names: Record<string, string> = {
-    "1.2.840.113549.1.1.11": "sha256WithRSAEncryption",
-    "1.2.840.113549.1.1.12": "sha384WithRSAEncryption",
-    "1.2.840.113549.1.1.13": "sha512WithRSAEncryption",
-    "1.2.840.10045.4.3.2": "ecdsa-with-SHA256",
-    "1.3.101.112": "Ed25519",
-  };
-  return oid ? names[oid] ?? oid : undefined;
 }
 
 function parseCrlNumber(value: string): string {

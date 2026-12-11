@@ -91,7 +91,24 @@ const SIGNATURE_ALGORITHM_OID: Record<string, string> = {
   "2.16.840.1.101.3.4.3.17": "ML-DSA-44",
   "2.16.840.1.101.3.4.3.18": "ML-DSA-65",
   "2.16.840.1.101.3.4.3.19": "ML-DSA-87",
+  "2.16.840.1.101.3.4.3.20": "SLH-DSA-SHA2-128s",
+  "2.16.840.1.101.3.4.3.21": "SLH-DSA-SHA2-128f",
+  "2.16.840.1.101.3.4.3.22": "SLH-DSA-SHA2-192s",
+  "2.16.840.1.101.3.4.3.23": "SLH-DSA-SHA2-192f",
+  "2.16.840.1.101.3.4.3.24": "SLH-DSA-SHA2-256s",
+  "2.16.840.1.101.3.4.3.25": "SLH-DSA-SHA2-256f",
+  "2.16.840.1.101.3.4.3.26": "SLH-DSA-SHAKE-128s",
+  "2.16.840.1.101.3.4.3.27": "SLH-DSA-SHAKE-128f",
+  "2.16.840.1.101.3.4.3.28": "SLH-DSA-SHAKE-192s",
+  "2.16.840.1.101.3.4.3.29": "SLH-DSA-SHAKE-192f",
+  "2.16.840.1.101.3.4.3.30": "SLH-DSA-SHAKE-256s",
+  "2.16.840.1.101.3.4.3.31": "SLH-DSA-SHAKE-256f",
 };
+
+/** Display name for a signature (or signature-capable public key) algorithm OID; unknown OIDs stay raw. */
+export function signatureAlgorithmName(oid: string): string {
+  return SIGNATURE_ALGORITHM_OID[oid] ?? oid;
+}
 
 const TLS_FEATURES: Record<number, string> = {
   5: "status_request",
@@ -591,7 +608,7 @@ function getSignatureAlgorithm(x509: crypto.X509Certificate, pem: string): strin
     const oidNode = Array.isArray(algSeq?.value) ? algSeq.value[0] as forge.asn1.Asn1 : undefined;
     if (typeof oidNode?.value === "string") {
       const oidValue = forge.asn1.derToOid(oidNode.value);
-      return SIGNATURE_ALGORITHM_OID[oidValue] ?? oidValue;
+      return signatureAlgorithmName(oidValue);
     }
   } catch {
     // fall through

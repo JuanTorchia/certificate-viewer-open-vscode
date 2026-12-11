@@ -435,7 +435,7 @@ suite("parseDocument + getCertificateStatus — warningDays config", () => {
     return {
       ...doc.items[0],
       validity: {
-        notBefore: new Date(now.getTime() - 86400000),
+        notBefore: new Date(now.getTime() - 365 * 86400000),
         notAfter: new Date(now.getTime() + 10 * 86400000),
       },
     };
@@ -458,4 +458,36 @@ suite("parseDocument + getCertificateStatus — warningDays config", () => {
     assert.strictEqual(withHighThreshold, "expiring-soon");
     assert.strictEqual(withLowThreshold, "valid");
   });
+});
+
+// ── Escenario: CRL y CSR firmados con algoritmos post-cuánticos (OpenSSL 3.5) ──
+
+suite("parseDocument — CRL/CSR con ML-DSA, SLH-DSA y Ed448", () => {
+  const PQC = path.join(FIXTURES, "pqc");
+  const cases: Array<[string, string]> = [
+    ["mldsa44", "ML-DSA-44"],
+    ["mldsa87", "ML-DSA-87"],
+    ["slhdsa-sha2-128s", "SLH-DSA-SHA2-128s"],
+    ["slhdsa-shake-256f", "SLH-DSA-SHAKE-256f"],
+    ["ed448", "Ed448"],
+  ];
+  for (const [file, name] of cases) {
+    test(`${file}.crl nombra la firma ${name}`, () => {
+      const doc = parseDocument(fs.readFileSync(path.join(PQC, `${file}.crl`)), `${file}.crl`);
+      assert.strictEqual(doc.type, "crl");
+      if (doc.type !== "crl") return;
+      assert.strictEqual(doc.signatureAlgorithm, name);
+      assert.strictEqual(doc.issuer.includes(`${file} CA`), true, doc.issuer);
+    });
+
+    test(`${file}.csr nombra firma ${name}, clave y subject`, () => {
+      const doc = parseDocument(fs.readFileSync(path.join(PQC, `${file}.csr`)), `${file}.csr`);
+      assert.strictEqual(doc.type, "csr");
+      if (doc.type !== "csr") return;
+      const csr = doc.items[0];
+      assert.strictEqual(csr.signatureAlgorithm, name);
+      assert.strictEqual(csr.publicKeyAlgorithm.toUpperCase(), name.toUpperCase());
+      assert.strictEqual(csr.subject.commonName, `${file}.example`);
+    });
+  }
 });

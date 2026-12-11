@@ -8,6 +8,7 @@ import { BasicOCSPResponse, CertID, OCSPRequest, OCSPResponse, OCSPResponseStatu
 import { AlgorithmIdentifier } from "@peculiar/asn1-x509";
 import { X509Certificate as PeculiarCertificate, X509Crl } from "@peculiar/x509";
 import { CertificateInfo } from "../models/certificate";
+import { isShortLivedSubscriber } from "../models/publicTlsLifetime";
 
 export type RevocationStatus = "good" | "revoked" | "unknown";
 export interface RevocationResult {
@@ -41,19 +42,34 @@ export async function checkRevocation(certificate: CertificateInfo, issuer: Cert
   const key = certificate.fingerprints.sha256.replace(/:/g, "");
   const cached = cache.get(key);
   if (cached && cached.expires > Date.now()) return { ...cached.result, detail: `${cached.result.detail} (cached)` };
-  let checked: RevocationResult;
   const ocspUrl = urls(certificate, "1.3.6.1.5.5.7.1.1", /OCSP[^\n,]*?(https?:\/\/[^\s,]+)/i)[0];
   const crlUrl = urls(certificate, "2.5.29.31", /(https?:\/\/[^\s,]+)/i)[0];
-  try {
-    checked = ocspUrl ? await checkOcsp(certificate, issuer, ocspUrl)
-      : crlUrl ? await checkCrl(certificate, issuer, crlUrl)
-        : result("unknown", "none", "Certificate has neither an OCSP AIA URL nor an HTTP(S) CRL distribution point.");
-  } catch (error) {
-    checked = result("unknown", ocspUrl ? "OCSP" : crlUrl ? "CRL" : "none", error instanceof Error ? error.message : String(error), ocspUrl ?? crlUrl);
-  }
+  const checked = await checkSources(certificate, issuer, ocspUrl, crlUrl);
   cache.set(key, { expires: Date.now() + (checked.status === "unknown" ? 2 * 60 * 1000 : CACHE_MS), result: checked });
   while (cache.size > 256) cache.delete(cache.keys().next().value as string);
   return checked;
+}
+
+async function checkSources(certificate: CertificateInfo, issuer: CertificateInfo, ocspUrl: string | undefined, crlUrl: string | undefined): Promise<RevocationResult> {
+  if (ocspUrl) {
+    const ocsp = await attempt(() => checkOcsp(certificate, issuer, ocspUrl), "OCSP", ocspUrl);
+    if (ocsp.status !== "unknown" || !crlUrl) return ocsp;
+    // Responders go away (Let's Encrypt ended OCSP in 2025) or time out: the CRL still answers.
+    const crl = await attempt(() => checkCrl(certificate, issuer, crlUrl), "CRL", crlUrl);
+    return { ...crl, detail: `OCSP unavailable (${ocsp.detail}); CRL fallback: ${crl.detail}` };
+  }
+  if (crlUrl) return attempt(() => checkCrl(certificate, issuer, crlUrl), "CRL", crlUrl);
+  return result("unknown", "none", isShortLivedSubscriber(certificate)
+    ? "Short-lived certificate: the CA/Browser Forum Baseline Requirements exempt it from OCSP and CRL publication; it expires before a revocation would matter."
+    : "Certificate has neither an OCSP AIA URL nor an HTTP(S) CRL distribution point.");
+}
+
+async function attempt(check: () => Promise<RevocationResult>, method: RevocationResult["method"], url: string): Promise<RevocationResult> {
+  try {
+    return await check();
+  } catch (error) {
+    return result("unknown", method, error instanceof Error ? error.message : String(error), url);
+  }
 }
 
 async function checkCrl(certificate: CertificateInfo, issuer: CertificateInfo, url: string): Promise<RevocationResult> {

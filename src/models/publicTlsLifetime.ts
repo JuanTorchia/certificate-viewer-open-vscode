@@ -43,6 +43,19 @@ export function publicTlsLifetime(cert: CertificateInfo): PublicTlsLifetimeInfo 
   };
 }
 
+/**
+ * CA/Browser Forum Baseline Requirements "Short-lived Subscriber Certificate" (section 1.6.1): validity
+ * period of at most 10 days when issued before 2026-03-15 and at most 7 days from then on. Such certificates
+ * are exempt from carrying OCSP or CRL pointers.
+ */
+export function isShortLivedSubscriber(cert: CertificateInfo): boolean {
+  if (cert.isCA) return false;
+  const issued = cert.validity.notBefore.getTime();
+  // BR validity periods are inclusive of both notBefore and notAfter.
+  const validitySeconds = (cert.validity.notAfter.getTime() - issued) / 1000 + 1;
+  return validitySeconds <= (issued < MARCH_2026 ? 10 : 7) * 86_400;
+}
+
 /** Conservative WebPKI detection: CT-logged, non-CA TLS certificate. */
 export function isPublicTlsSubscriber(cert: CertificateInfo): boolean {
   if (cert.isCA || !cert.extensions.some(extension => extension.oid === "1.3.6.1.4.1.11129.2.4.2")) return false;
