@@ -1,8 +1,5 @@
 import * as crypto from "crypto";
 import * as forge from "node-forge";
-import { AsnParser, AsnSerializer, OctetString } from "@peculiar/asn1-schema";
-import { PrivateKeyInfo } from "@peculiar/asn1-pkcs8";
-import { AlgorithmIdentifier, SubjectPublicKeyInfo } from "@peculiar/asn1-x509";
 import { splitPemBlocks } from "./pemParser";
 
 export interface KeyInfo {
@@ -263,17 +260,14 @@ function pqcName(info: KeyInfo, algorithm: PqcAlgorithm): Partial<KeyInfo> {
   return info.algorithm === "UNKNOWN" ? { algorithm: algorithm.name, display: algorithm.name } : {};
 }
 
+// The @peculiar ASN.1 packages are ESM-only and the unbundled parsers must still load on Node 18.
 function readPqcPrivateKey(der: Buffer): PqcPrivateKey | undefined {
-  let info: PrivateKeyInfo;
-  try {
-    info = AsnParser.parse(der, PrivateKeyInfo);
-  } catch {
-    return undefined;
-  }
-  const oid = info.privateKeyAlgorithm.algorithm;
-  const algorithm = PQC_ALGORITHMS[oid];
-  if (!algorithm) return undefined;
-  const raw = Buffer.from(info.privateKey.buffer);
+  // PrivateKeyInfo ::= SEQUENCE { version, privateKeyAlgorithm AlgorithmIdentifier, privateKey OCTET STRING, ... }
+  const [version, keyAlgorithm, privateKey] = asn1Children(readDer(der));
+  const oid = asn1Oid(asn1Children(keyAlgorithm)[0]);
+  const algorithm = oid ? PQC_ALGORITHMS[oid] : undefined;
+  if (!oid || !algorithm || version?.type !== forge.asn1.Type.INTEGER || privateKey?.type !== forge.asn1.Type.OCTETSTRING || typeof privateKey.value !== "string") return undefined;
+  const raw = Buffer.from(privateKey.value, "binary");
   if (algorithm.family === "SLH-DSA") return { oid, algorithm, raw, encoding: `SK.seed + SK.prf + PK.seed + PK.root (${raw.length} bytes)` };
 
   // ML-DSA-PrivateKey / ML-KEM-PrivateKey ::= CHOICE { seed [0] OCTET STRING, expandedKey OCTET STRING, both SEQUENCE { seed, expandedKey } }
@@ -305,11 +299,27 @@ function readDer(bytes: Buffer): forge.asn1.Asn1 | undefined {
 }
 
 function readPqcPublicKey(der: Buffer): PqcAlgorithm | undefined {
-  try {
-    return PQC_ALGORITHMS[AsnParser.parse(der, SubjectPublicKeyInfo).algorithm.algorithm];
-  } catch {
-    return undefined;
-  }
+  // SubjectPublicKeyInfo ::= SEQUENCE { algorithm AlgorithmIdentifier, subjectPublicKey BIT STRING }
+  const oid = asn1Oid(asn1Children(asn1Children(readDer(der))[0])[0]);
+  return oid ? PQC_ALGORITHMS[oid] : undefined;
+}
+
+function asn1Children(node: forge.asn1.Asn1 | undefined): forge.asn1.Asn1[] {
+  return node?.tagClass === forge.asn1.Class.UNIVERSAL && node.type === forge.asn1.Type.SEQUENCE && Array.isArray(node.value) ? node.value as forge.asn1.Asn1[] : [];
+}
+
+function asn1Oid(node: forge.asn1.Asn1 | undefined): string | undefined {
+  return node?.type === forge.asn1.Type.OID && typeof node.value === "string" ? forge.asn1.derToOid(node.value) : undefined;
+}
+
+function algorithmIdentifier(oid: string): forge.asn1.Asn1 {
+  return forge.asn1.create(forge.asn1.Class.UNIVERSAL, forge.asn1.Type.SEQUENCE, true, [
+    forge.asn1.create(forge.asn1.Class.UNIVERSAL, forge.asn1.Type.OID, false, forge.asn1.oidToDer(oid).getBytes()),
+  ]);
+}
+
+function toDer(node: forge.asn1.Asn1): Buffer {
+  return Buffer.from(forge.asn1.toDer(node).getBytes(), "binary");
 }
 
 function pqcPrivateKeyInfo(key: PqcPrivateKey, format: string, error: unknown): KeyInfo {
@@ -346,19 +356,21 @@ function missingPublicKeyReason(key: PqcPrivateKey): string {
 }
 
 function seedOnlyPkcs8(key: PqcPrivateKey): Buffer {
-  const seed = forge.asn1.toDer(forge.asn1.create(forge.asn1.Class.CONTEXT_SPECIFIC, 0, false, key.seed!.toString("binary"))).getBytes();
-  return Buffer.from(AsnSerializer.serialize(new PrivateKeyInfo({
-    version: 0,
-    privateKeyAlgorithm: new AlgorithmIdentifier({ algorithm: key.oid }),
-    privateKey: new OctetString(Buffer.from(seed, "binary")),
-  })));
+  const { asn1 } = forge;
+  const seed = asn1.create(asn1.Class.CONTEXT_SPECIFIC, 0, false, key.seed!.toString("binary"));
+  return toDer(asn1.create(asn1.Class.UNIVERSAL, asn1.Type.SEQUENCE, true, [
+    asn1.create(asn1.Class.UNIVERSAL, asn1.Type.INTEGER, false, "\x00"),
+    algorithmIdentifier(key.oid),
+    asn1.create(asn1.Class.UNIVERSAL, asn1.Type.OCTETSTRING, false, asn1.toDer(seed).getBytes()),
+  ]));
 }
 
 function spki(oid: string, publicKey: Buffer): Buffer {
-  return Buffer.from(AsnSerializer.serialize(new SubjectPublicKeyInfo({
-    algorithm: new AlgorithmIdentifier({ algorithm: oid }),
-    subjectPublicKey: new Uint8Array(publicKey).buffer,
-  })));
+  const { asn1 } = forge;
+  return toDer(asn1.create(asn1.Class.UNIVERSAL, asn1.Type.SEQUENCE, true, [
+    algorithmIdentifier(oid),
+    asn1.create(asn1.Class.UNIVERSAL, asn1.Type.BITSTRING, false, "\x00" + publicKey.toString("binary")),
+  ]));
 }
 
 function spkiDetails(der: Buffer): Pick<KeyInfo, "publicKeyPem" | "spkiFingerprints"> {
