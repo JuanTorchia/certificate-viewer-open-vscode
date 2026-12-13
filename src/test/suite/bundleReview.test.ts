@@ -40,6 +40,17 @@ suite("PEM bundle review — VS Code integration", function () {
     await vscode.commands.executeCommand("workbench.action.closeAllEditors");
   });
 
+  // VS Code 1.85's Node 18 aborted the extension host reading X509Certificate.publicKey for these keys.
+  test("reviews a bundle of keys BoringSSL cannot decode without failing", async () => {
+    const file = path.join(tempRoot, "mixed-algorithms.pem");
+    fs.copyFileSync(path.resolve(__dirname, "../fixtures/certs/interop/mixed-algorithms.pem"), file);
+    const target = vscode.Uri.file(file);
+    await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(target));
+    const diagnostics = await waitForDiagnostics(target, d => d.length > 0);
+    assert.ok(!diagnostics.some(d => /parse|could not be read/i.test(d.message)), diagnostics.map(d => d.message).join(" | "));
+    assert.ok(vscode.extensions.getExtension("gmm.certview")!.isActive);
+  });
+
   test("reports an out-of-order chain and the quick fix reorders it", async () => {
     const [target] = copyToTemp("unordered-chain.pem");
     const document = await vscode.workspace.openTextDocument(target);

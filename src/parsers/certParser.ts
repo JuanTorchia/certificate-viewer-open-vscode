@@ -7,11 +7,12 @@ import {
   CertificateExtension,
   ExtendedKeyUsageInfo,
 } from "../models/certificate";
-import { derToPem, splitPemBlocks } from "./pemParser";
+import { certificatePemBlocks, derToPem, splitPemBlocks } from "./pemParser";
 import { assertWithinInputLimit, MAX_CERTIFICATES } from "./limits";
 import { CT_LOG_NAMES } from "./ctLogs";
 import { addChainFindings, safeCA, validateCertificate } from "./certLinter";
 import { errorWithCause } from "./errors";
+import { formatName, NameAttribute, nameAttributes, subjectFromAttributes } from "./x509Names";
 
 const EXTENDED_KEY_USAGE_OID: Record<string, string> = {
   "1.3.6.1.5.5.7.3.1": "TLS Web Server Authentication",
@@ -83,6 +84,7 @@ const SIGNATURE_ALGORITHM_OID: Record<string, string> = {
   "1.2.840.113549.1.1.11": "sha256WithRSAEncryption",
   "1.2.840.113549.1.1.12": "sha384WithRSAEncryption",
   "1.2.840.113549.1.1.13": "sha512WithRSAEncryption",
+  "1.2.840.113549.1.1.10": "rsassaPss",
   "1.2.840.10045.4.3.2": "ecdsa-with-SHA256",
   "1.2.840.10045.4.3.3": "ecdsa-with-SHA384",
   "1.2.840.10045.4.3.4": "ecdsa-with-SHA512",
@@ -295,14 +297,15 @@ type ParsedExtension = forge.pki.Certificate["extensions"][number] & Record<stri
 
 /**
  * Parses a PEM or DER certificate file.
- * Handles multi-cert PEM chains (returns one entry per cert).
+ * Handles multi-cert PEM chains (returns one entry per cert). With onUnreadable, a certificate that
+ * cannot be parsed is reported there and skipped, unless none can be parsed.
  */
-export function parseCertificateFile(content: string | Uint8Array): CertificateInfo[] {
+export function parseCertificateFile(content: string | Uint8Array, onUnreadable?: (message: string) => void): CertificateInfo[] {
   let pems: string[];
 
   if (typeof content === "string") {
     assertWithinInputLimit(Buffer.byteLength(content, "utf8"), "Certificate file");
-    const blocks = splitPemBlocks(content).filter(b => b.type === "CERTIFICATE");
+    const blocks = certificatePemBlocks(splitPemBlocks(content));
     if (blocks.length === 0) {
       throw new Error("No CERTIFICATE blocks found in the file.");
     }
@@ -316,35 +319,57 @@ export function parseCertificateFile(content: string | Uint8Array): CertificateI
     throw new Error(`Certificate file exceeds the maximum of ${MAX_CERTIFICATES} certificates.`);
   }
 
-  const certs = pems.map((pem, idx) => {
+  const certs: CertificateInfo[] = [];
+  const unreadable: Error[] = [];
+  pems.forEach((pem, idx) => {
     try {
-      return parseSinglePem(pem);
+      certs.push(parseSinglePem(pem));
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      throw errorWithCause(`Certificate #${idx + 1}: ${msg}`, err);
+      const error = errorWithCause(`Certificate #${idx + 1}: ${msg}`, err);
+      if (!onUnreadable) throw error;
+      unreadable.push(error);
     }
   });
+  if (!certs.length) throw unreadable[0];
+  unreadable.forEach(error => onUnreadable?.(error.message));
   addChainFindings(certs);
   return certs;
 }
 
+/** The crypto.X509Certificate members the parser and the linter read. */
+export type X509Fields = Pick<crypto.X509Certificate, "subject" | "issuer" | "serialNumber" | "validFrom" | "validTo" | "subjectAltName" | "infoAccess" | "keyUsage" | "fingerprint" | "fingerprint256" | "ca">;
+
+interface TbsCertificate {
+  serial: Buffer;
+  issuer: NameAttribute[];
+  subject: NameAttribute[];
+  notBefore: Date;
+  notAfter: Date;
+  spki: Buffer;
+}
+
 function parseSinglePem(pem: string): CertificateInfo {
-  const x509 = new crypto.X509Certificate(pem);
+  const der = Buffer.from(pem.replace(/-----[^-]+-----/g, "").replace(/\s/g, ""), "base64");
+  const tbs = readTbsCertificate(der);
   const forgeCert = tryParseForgeCertificate(pem);
   const parsedExtensions = forgeCert?.extensions as ParsedExtension[] | undefined ?? parseAsn1Extensions(pem);
+  const basicConstraints = parseBasicConstraints(parsedExtensions);
+  const native = loadNativeCertificate(pem, tbs !== undefined);
+  const x509: X509Fields = native ?? derFields(der, tbs!, parsedExtensions, basicConstraints?.ca ?? false);
 
-  const subject = forgeCert ? parseForgeName(forgeCert.subject.attributes, x509.subject) : parseX509Name(x509.subject);
-  const issuer = forgeCert ? parseForgeName(forgeCert.issuer.attributes, x509.issuer) : parseX509Name(x509.issuer);
+  const subject = tbs ? subjectFromAttributes(tbs.subject) : parseX509Name(x509.subject);
+  const issuer = tbs ? subjectFromAttributes(tbs.issuer) : parseX509Name(x509.issuer);
 
-  // keyUsage is string[] in Node.js ≥15.6
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const x509any = x509 as any;
-  const keyUsage = parseKeyUsage(parsedExtensions) ?? normalizeKeyUsage(x509any.keyUsage);
+  const keyUsage = parseKeyUsage(parsedExtensions) ?? normalizeKeyUsage(x509.keyUsage);
   const extendedKeyUsage = parseExtendedKeyUsage(parsedExtensions, x509any.extendedKeyUsage ?? []);
   const extendedKeyUsageDetails = extendedKeyUsage.map(extendedKeyUsageInfo);
-  const publicKeyInfo = getPublicKeyInfo(x509.publicKey);
+  const publicKey = tbs ? loadSpki(tbs.spki) : native!.publicKey;
+  const nativeKeyInfo = publicKey && getPublicKeyInfo(publicKey);
+  const publicKeyInfo = nativeKeyInfo && nativeKeyInfo.algorithm !== "UNKNOWN" ? nativeKeyInfo : describeSpki(tbs?.spki);
   const extensions = buildExtensions(x509, parsedExtensions);
-  const basicConstraints = parseBasicConstraints(parsedExtensions);
   const nameConstraints = extensionValue(parsedExtensions, "2.5.29.30");
   const signatureAlgorithm = getSignatureAlgorithm(x509, pem);
   const findings = validateCertificate({
@@ -382,7 +407,7 @@ function parseSinglePem(pem: string): CertificateInfo {
     publicKeySize: publicKeyInfo.keySize,
     publicKeyCurve: publicKeyInfo.curve,
     publicKeyExponent: publicKeyInfo.exponent,
-    publicKeyPem: x509.publicKey.export({ type: "spki", format: "pem" }).toString(),
+    publicKeyPem: publicKey ? publicKey.export({ type: "spki", format: "pem" }).toString() : `${derToPem(tbs!.spki, "PUBLIC KEY")}\n`,
     fingerprints: {
       sha1: x509.fingerprint.toUpperCase(),
       sha256: x509.fingerprint256.toUpperCase(),
@@ -391,6 +416,138 @@ function parseSinglePem(pem: string): CertificateInfo {
     isCA: basicConstraints?.ca ?? safeCA(x509),
     findings,
   };
+}
+
+/**
+ * VS Code's Electron uses BoringSSL, which cannot decode some valid keys (brainpool, Ed448, RSA-PSS,
+ * SLH-DSA). Recent builds throw from X509Certificate.publicKey, some reject the certificate itself, and
+ * Node 18 builds (VS Code 1.85) abort the whole extension host. Never read X509Certificate.publicKey for a
+ * certificate from a file: load the key from the SubjectPublicKeyInfo, or describe it from the DER.
+ */
+function loadNativeCertificate(pem: string, canReadDer: boolean): crypto.X509Certificate | undefined {
+  try {
+    return new crypto.X509Certificate(pem);
+  } catch (err) {
+    if (!canReadDer) throw err;
+    return undefined;
+  }
+}
+
+function loadSpki(spki: Buffer): crypto.KeyObject | undefined {
+  try {
+    return crypto.createPublicKey({ key: spki, format: "der", type: "spki" });
+  } catch {
+    return undefined;
+  }
+}
+
+/** The certificate's public key, or an error when the runtime cannot load it; see loadNativeCertificate. */
+export function certificatePublicKey(certificate: Pick<crypto.X509Certificate, "raw">): crypto.KeyObject {
+  const spki = readTbsCertificate(certificate.raw)?.spki;
+  const key = spki && loadSpki(spki);
+  if (!key) throw new Error("This runtime cannot load the certificate's public key.");
+  return key;
+}
+
+function readTbsCertificate(der: Buffer): TbsCertificate | undefined {
+  try {
+    const root = forge.asn1.fromDer(forge.util.createBuffer(der.toString("binary")), { decodeBitStrings: false } as unknown as boolean);
+    const fields = asn1Sequence(asn1Sequence(root)[0]);
+    const explicitVersion = fields[0]?.tagClass === forge.asn1.Class.CONTEXT_SPECIFIC && fields[0].type === 0;
+    const [serial, , issuer, validity, subject, spki] = fields.slice(explicitVersion ? 1 : 0);
+    const [notBefore, notAfter] = asn1Sequence(validity);
+    if (serial?.type !== forge.asn1.Type.INTEGER || typeof serial.value !== "string" || !asn1Sequence(spki).length) return undefined;
+    return {
+      serial: Buffer.from(serial.value, "binary"),
+      issuer: nameAttributes(issuer),
+      subject: nameAttributes(subject),
+      notBefore: asn1Time(notBefore),
+      notAfter: asn1Time(notAfter),
+      spki: Buffer.from(forge.asn1.toDer(spki).getBytes(), "binary"),
+    };
+  } catch {
+    return undefined;
+  }
+}
+
+function asn1Sequence(node: forge.asn1.Asn1 | undefined): forge.asn1.Asn1[] {
+  return node?.tagClass === forge.asn1.Class.UNIVERSAL && node.type === forge.asn1.Type.SEQUENCE && Array.isArray(node.value) ? node.value as forge.asn1.Asn1[] : [];
+}
+
+function asn1Time(node: forge.asn1.Asn1 | undefined): Date {
+  if (typeof node?.value !== "string") throw new Error("Missing certificate validity time.");
+  if (node.type === forge.asn1.Type.UTCTIME) return forge.asn1.utcTimeToDate(node.value);
+  if (node.type === forge.asn1.Type.GENERALIZEDTIME) return forge.asn1.generalizedTimeToDate(node.value);
+  throw new Error("Unexpected certificate validity time type.");
+}
+
+function derFields(der: Buffer, tbs: TbsCertificate, extensions: ParsedExtension[], ca: boolean): X509Fields {
+  const san = extensions.find(ext => ext.id === "2.5.29.17");
+  return {
+    subject: formatName(tbs.subject),
+    issuer: formatName(tbs.issuer),
+    serialNumber: signedHex(tbs.serial),
+    validFrom: tbs.notBefore.toISOString(),
+    validTo: tbs.notAfter.toISOString(),
+    subjectAltName: san ? describeExtension(san) : undefined,
+    infoAccess: undefined,
+    keyUsage: [],
+    fingerprint: colonHash(der, "sha1"),
+    fingerprint256: colonHash(der, "sha256"),
+    ca,
+  };
+}
+
+/** Hex of a DER INTEGER the way Node prints X509Certificate.serialNumber: a leading "-" when negative. */
+function signedHex(bytes: Buffer): string {
+  const unsigned = BigInt(`0x${bytes.toString("hex") || "0"}`);
+  const negative = bytes.length > 0 && (bytes[0] & 0x80) !== 0;
+  const value = negative ? unsigned - (1n << BigInt(bytes.length * 8)) : unsigned;
+  return (value < 0n ? `-${(-value).toString(16)}` : value.toString(16)).toUpperCase();
+}
+
+function colonHash(bytes: Buffer, algorithm: "sha1" | "sha256"): string {
+  return crypto.createHash(algorithm).update(bytes).digest("hex").toUpperCase().match(/.{2}/g)!.join(":");
+}
+
+const SPKI_KEY_TYPES: Record<string, string> = {
+  "1.2.840.113549.1.1.1": "RSA",
+  "1.2.840.113549.1.1.10": "RSA-PSS",
+  "1.2.840.10040.4.1": "DSA",
+  "1.2.840.10045.2.1": "EC",
+  "1.3.101.110": "X25519",
+  "1.3.101.111": "X448",
+  "1.3.101.112": "ED25519",
+  "1.3.101.113": "ED448",
+};
+
+/** Names a SubjectPublicKeyInfo from its DER, for keys the runtime cannot load. */
+function describeSpki(spki: Buffer | undefined): ReturnType<typeof getPublicKeyInfo> {
+  try {
+    const [algorithm, publicKey] = asn1Sequence(forge.asn1.fromDer(forge.util.createBuffer(spki!.toString("binary")), { decodeBitStrings: false } as unknown as boolean));
+    const [oidNode, parameters] = asn1Sequence(algorithm);
+    const oid = asn1OidValue(oidNode);
+    if (!oid) return { algorithm: "unknown", display: "unknown" };
+    const type = SPKI_KEY_TYPES[oid] ?? signatureAlgorithmName(oid).toUpperCase();
+    if (type === "EC") {
+      const curveOid = asn1OidValue(parameters);
+      const curve = curveOid ? friendlyCurveName(CURVE_NAMES[curveOid] ?? curveOid) : undefined;
+      return { algorithm: type, display: publicKeyDisplay(type, undefined, curve), curve };
+    }
+    if (type === "RSA" || type === "RSA-PSS") {
+      const bits = typeof publicKey?.value === "string" ? publicKey.value.slice(1) : "";
+      const [modulus, exponent] = asn1Sequence(forge.asn1.fromDer(bits)).map(node => BigInt(`0x${Buffer.from(String(node.value), "binary").toString("hex") || "0"}`));
+      const keySize = modulus.toString(2).length;
+      return { algorithm: type, display: publicKeyDisplay(type, keySize), keySize, exponent: exponent?.toString() };
+    }
+    return { algorithm: type, display: type };
+  } catch {
+    return { algorithm: "unknown", display: "unknown" };
+  }
+}
+
+function asn1OidValue(node: forge.asn1.Asn1 | undefined): string | undefined {
+  return node?.type === forge.asn1.Type.OID && typeof node.value === "string" ? forge.asn1.derToOid(node.value) : undefined;
 }
 
 function tryParseForgeCertificate(pem: string): forge.pki.Certificate | undefined {
@@ -478,25 +635,6 @@ function splitX509Name(nameStr: string): string[] {
 
 function unescapeX509Value(value: string): string {
   return value.replace(/\\([,=+<>#;"\\])/g, "$1");
-}
-
-function parseForgeName(attributes: forge.pki.CertificateField[], fallback: string): CertificateSubject {
-  if (!attributes.length) return parseX509Name(fallback);
-  const result: CertificateSubject = {};
-  for (const attr of attributes) {
-    const oid = attr.type;
-    const value = String(attr.value);
-    switch (oid) {
-      case "2.5.4.3": result.commonName = value; break;
-      case "2.5.4.10": (result.organization ??= []).push(value); break;
-      case "2.5.4.11": (result.organizationalUnit ??= []).push(value); break;
-      case "2.5.4.6": (result.country ??= []).push(value); break;
-      case "2.5.4.8": (result.state ??= []).push(value); break;
-      case "2.5.4.7": (result.locality ??= []).push(value); break;
-      case "1.2.840.113549.1.9.1": (result.emailAddress ??= []).push(value); break;
-    }
-  }
-  return result;
 }
 
 function parseSubjectAltNames(altNameStr: string): SubjectAlternativeName[] {
@@ -597,7 +735,7 @@ function friendlyCurveName(curve: string): string {
   return CURVE_NAMES[curve] ?? curve;
 }
 
-function getSignatureAlgorithm(x509: crypto.X509Certificate, pem: string): string {
+function getSignatureAlgorithm(x509: X509Fields, pem: string): string {
   const nodeAlgorithm = (x509 as { signatureAlgorithm?: string }).signatureAlgorithm;
   if (nodeAlgorithm) return nodeAlgorithm;
   try {
@@ -617,7 +755,7 @@ function getSignatureAlgorithm(x509: crypto.X509Certificate, pem: string): strin
 }
 
 
-function buildExtensions(x509: crypto.X509Certificate, parsedExtensions: ParsedExtension[]): CertificateExtension[] {
+function buildExtensions(x509: X509Fields, parsedExtensions: ParsedExtension[]): CertificateExtension[] {
   const exts = parsedExtensions.map(ext => {
     const anyExt = ext as Record<string, unknown>;
     const oid = String(anyExt.id ?? extensionOidByName(ext.name) ?? "unknown");
@@ -1028,7 +1166,8 @@ function extensionValue(extensions: ParsedExtension[], oid: string): string | un
 }
 
 function formatSerial(serial: string): string {
-  // Node returns hex string, format as colon-separated pairs
+  // Node returns a hex string, "-" first for a negative serial; format it as colon-separated pairs.
+  if (serial.startsWith("-")) return `-${formatSerial(serial.slice(1))}`;
   return (serial.length % 2 === 0 ? serial : "0" + serial)
     .match(/.{1,2}/g)!
     .join(":")

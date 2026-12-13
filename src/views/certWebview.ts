@@ -111,6 +111,7 @@ export function buildWebviewHtml(
   <div id="connection"></div>
   <div id="fileValidity"></div>
   <div id="bundleReview"></div>
+  <div id="unreadable"></div>
   <div id="keystore"></div>
   <div id="app"></div>
   <script nonce="${nonce}" src="${scriptUri}"></script>
@@ -151,9 +152,9 @@ function serializeValidity(certs: CertificateInfo[], warningDays: number): Recor
 function buildPayload(doc: ParsedDocument, warningDays: number, revocation?: RevocationResult[]): Record<string, unknown> {
   switch (doc.type) {
     case "certificates":
-      return { type: "certificates", certs: doc.items.map((c, index) => serializeCert(c, warningDays, revocation?.[index])), warningDays, keystore: doc.keystore, validity: serializeValidity(doc.items, warningDays) };
+      return { type: "certificates", certs: doc.items.map((c, index) => serializeCert(c, warningDays, revocation?.[index])), warningDays, keystore: doc.keystore, validity: serializeValidity(doc.items, warningDays), unreadable: doc.unreadable };
     case "bundle":
-      return { type: "bundle", certs: doc.certificates.map((c, index) => serializeCert(c, warningDays, revocation?.[index])), keys: doc.keys, warningDays, validity: serializeValidity(doc.certificates, warningDays) };
+      return { type: "bundle", certs: doc.certificates.map((c, index) => serializeCert(c, warningDays, revocation?.[index])), keys: doc.keys, warningDays, validity: serializeValidity(doc.certificates, warningDays), unreadable: doc.unreadable };
     case "csr":
       return { type: "csr", csrs: doc.items.map(serializeCsr) };
     case "crl":
@@ -199,7 +200,7 @@ function serializeCert(cert: CertificateInfo, warningDays: number, revocation?: 
     version: cert.version,
     serial: cert.serialNumber,
     subject: {
-      commonName: cert.subject.commonName,
+      commonName: cert.subject.commonNames?.join(", ") ?? cert.subject.commonName,
       org: cert.subject.organization,
       ou: cert.subject.organizationalUnit,
       country: cert.subject.country,
@@ -208,7 +209,7 @@ function serializeCert(cert: CertificateInfo, warningDays: number, revocation?: 
       email: cert.subject.emailAddress,
     },
     issuer: {
-      commonName: cert.issuer.commonName,
+      commonName: cert.issuer.commonNames?.join(", ") ?? cert.issuer.commonName,
       org: cert.issuer.organization,
       ou: cert.issuer.organizationalUnit,
       country: cert.issuer.country,

@@ -1,14 +1,16 @@
 import * as path from "path";
 import * as crypto from "crypto";
 import * as forge from "node-forge";
-import { splitPemBlocks, isPemContent, isDerBuffer, detectFormat } from "./pemParser";
+import { certificatePemBlocks, splitPemBlocks, isPemContent, isDerBuffer, detectFormat } from "./pemParser";
 import { parseCertificateFile, signatureAlgorithmName } from "./certParser";
+import { CertificateInfo } from "../models/certificate";
 import { extractCertsFromPkcs7 } from "./pkcs7Parser";
 import { parseCsrDer, parseCsrFile } from "./csrParser";
 import { parseKeyFile, parseKeyPemBlocks } from "./keyParser";
 import { ParsedDocument } from "../models/parsedDocument";
 import { assertWithinInputLimit } from "./limits";
 import { errorWithCause } from "./errors";
+import { formatName, nameAttributes } from "./x509Names";
 
 /**
  * Parses raw file bytes into a ParsedDocument.
@@ -23,10 +25,10 @@ export function parseDocument(raw: Uint8Array, filename: string): ParsedDocument
       const text = Buffer.from(raw).toString("utf-8").replace(/^\uFEFF/, "");
       if (isPemContent(text)) {
         const blocks = splitPemBlocks(text);
-        const hasCertificates = blocks.some(block => block.type === "CERTIFICATE");
+        const hasCertificates = certificatePemBlocks(blocks).length > 0;
         const hasKeys = blocks.some(isKeyPemBlock);
         if (hasCertificates && hasKeys) {
-          return { type: "bundle", certificates: parseCertificateFile(text), keys: parseKeyPemBlocks(text) };
+          return { type: "bundle", ...readCertificates(text, "certificates"), keys: parseKeyPemBlocks(text) };
         }
         // A certificate, CSR or CRL saved as .key/.pub opens by its content.
         if (!hasKeys) return parseDocument(raw, `${filename}.pem`);
@@ -59,14 +61,14 @@ export function parseDocument(raw: Uint8Array, filename: string): ParsedDocument
       }
 
       const blocks = splitPemBlocks(text);
-      const hasCertificates = blocks.some(block => block.type === "CERTIFICATE");
+      const hasCertificates = certificatePemBlocks(blocks).length > 0;
       const hasKeys = blocks.some(isKeyPemBlock);
       if (hasCertificates && hasKeys) {
-        return { type: "bundle", certificates: parseCertificateFile(text), keys: parseKeyPemBlocks(text) };
+        return { type: "bundle", ...readCertificates(text, "certificates"), keys: parseKeyPemBlocks(text) };
       }
 
       if (hasCertificates) {
-        return { type: "certificates", items: parseCertificateFile(text) };
+        return { type: "certificates", ...readCertificates(text, "items") };
       }
 
       if (hasKeys) {
@@ -101,6 +103,13 @@ export function parseDocument(raw: Uint8Array, filename: string): ParsedDocument
       detail: message,
     };
   }
+}
+
+/** Parses every readable certificate; the unreadable ones are listed instead of failing the file. */
+function readCertificates<K extends "items" | "certificates">(text: string, key: K): Record<K, CertificateInfo[]> & { unreadable?: string[] } {
+  const unreadable: string[] = [];
+  const certificates = parseCertificateFile(text, message => unreadable.push(message));
+  return { [key]: certificates, ...(unreadable.length ? { unreadable } : {}) } as Record<K, CertificateInfo[]> & { unreadable?: string[] };
 }
 
 function isKeyPemBlock(block: { type: string }): boolean {
@@ -205,8 +214,7 @@ function parseCrlExtensions(wrapper: forge.asn1.Asn1 | undefined): { crlNumber?:
 function issuerFromAsn1(node: forge.asn1.Asn1 | undefined): string {
   if (!node) return "Unknown";
   try {
-    const attrs = (forge.pki as unknown as { RDNAttributesAsArray: (rdn: forge.asn1.Asn1) => Array<{ shortName?: string; name?: string; value: unknown }> }).RDNAttributesAsArray(node);
-    return attrs.map(attr => `${attr.shortName ?? attr.name ?? "OID"}=${String(attr.value)}`).join(", ") || "Unknown";
+    return formatName(nameAttributes(node)) || "Unknown";
   } catch {
     return "Unknown";
   }

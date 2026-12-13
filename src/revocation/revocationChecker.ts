@@ -9,6 +9,7 @@ import { AlgorithmIdentifier } from "@peculiar/asn1-x509";
 import { X509Certificate as PeculiarCertificate, X509Crl } from "@peculiar/x509";
 import { CertificateInfo } from "../models/certificate";
 import { isShortLivedSubscriber } from "../models/publicTlsLifetime";
+import { certificatePublicKey } from "../parsers/certParser";
 
 export type RevocationStatus = "good" | "revoked" | "unknown";
 export interface RevocationResult {
@@ -107,14 +108,14 @@ async function checkOcsp(certificate: CertificateInfo, issuer: CertificateInfo, 
   let signer = issuerNode;
   if (basic.certs?.length) {
     const candidate = new crypto.X509Certificate(Buffer.from(AsnSerializer.serialize(basic.certs[0])));
-    const authorized = candidate.raw.equals(issuerNode.raw) || (candidate.verify(issuerNode.publicKey) && (candidate.keyUsage ?? []).includes("1.3.6.1.5.5.7.3.9"));
+    const authorized = candidate.raw.equals(issuerNode.raw) || (candidate.verify(certificatePublicKey(issuerNode)) && (candidate.keyUsage ?? []).includes("1.3.6.1.5.5.7.3.9"));
     if (!authorized) throw new Error("OCSP responder certificate is not authorized by the issuer.");
     if (Date.parse(candidate.validFrom) > now || Date.parse(candidate.validTo) < now) throw new Error("OCSP responder certificate is not currently valid.");
     signer = candidate;
   }
   const digest = signatureDigest(basic.signatureAlgorithm.algorithm);
   const tbs = basic.tbsResponseDataRaw ?? AsnSerializer.serialize(basic.tbsResponseData);
-  if (!crypto.verify(digest, Buffer.from(tbs), signer.publicKey, Buffer.from(basic.signature))) throw new Error("OCSP response signature is invalid.");
+  if (!crypto.verify(digest, Buffer.from(tbs), certificatePublicKey(signer), Buffer.from(basic.signature))) throw new Error("OCSP response signature is invalid.");
 
   if (single.certStatus.revoked) {
     return result("revoked", "OCSP", `Revoked on ${single.certStatus.revoked.revocationTime.toISOString()}.`, url);

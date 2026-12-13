@@ -2,6 +2,22 @@
 
 All notable changes to CertView are documented here.
 
+## 0.16.1 - 2026-12-13
+
+### Fixed
+
+- Certificates with brainpool, Ed448, RSA-PSS or SLH-DSA keys open inside VS Code, Cursor and Windsurf. Their Electron runtime (BoringSSL) cannot decode those keys, so the whole file showed "Failed to parse", even when only one certificate of a chain used them; on VS Code 1.85 the extension host could crash. CertView now reads the subject, validity, key and fingerprints from the certificate's DER when the runtime cannot load the key.
+- A certificate that cannot be read at all no longer fails the whole file: the viewer shows the others and lists the unreadable ones.
+- System trust bundles open: the limit is 1,000 certificates and PEM blocks instead of 100, so `/etc/ssl/certs/ca-certificates.crt`, curl's `cacert.pem` and JDK `cacerts` no longer report "exceeds the maximum of 100".
+- `BEGIN TRUSTED CERTIFICATE` blocks (`openssl x509 -addtrust`, RHEL's `ca-bundle.trust.crt`) open as certificates, ignoring the trust settings that follow the certificate; `BEGIN X509 CERTIFICATE` is accepted too.
+- Subject and issuer names stored as UTF8String are decoded, so names with accents or non-Latin characters are no longer garbled (for example the NetLock Arany root showed "FÅtanÃºsÃ­tvÃ¡ny"). Also for CSR subjects and CRL issuers.
+- Every common name of a subject or issuer is shown, not only the last one.
+- A negative serial number shows as `-30:39` instead of `0-:30:39`, and is reported as an RFC 5280 error instead of an empty serial.
+
+### Tests
+
+- Brainpool, RSA-PSS, Ed448, SLH-DSA, ML-DSA and mixed-algorithm certificates, TRUSTED CERTIFICATE and X509 CERTIFICATE blocks, the NetLock Arany root, UTF8String/BMPString names, several CNs and a negative serial. They run in the unit suite on Node and inside the VS Code Electron runtime, and in the integration suite on VS Code 1.85 and the latest release.
+
 ## 0.16.0 - 2026-12-13
 
 ### Added

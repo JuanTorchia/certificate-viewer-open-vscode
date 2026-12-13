@@ -2,7 +2,7 @@
   "name": "certview",
   "displayName": "CertView: X.509 Certificate Inspector",
   "description": "Inspect X.509 certificates, SC-081 lifetime, revocation and keystores locally; validate cert-manager resources. No telemetry.",
-  "version": "0.16.0",
+  "version": "0.16.1",
   "publisher": "gmm",
   "license": "MIT",
   "packageManager": "pnpm@9.15.9",

@@ -637,6 +637,16 @@
     });
   }
 
+  // ── Unreadable certificates banner ─────────────────────────────────────────────
+
+  function renderUnreadable(messages) {
+    if (!messages || !messages.length) return;
+    setContent('unreadable', element('div', { class: 'banner unreadable err', role: 'status' }, [
+      element('div', {}, messages.length + (messages.length === 1 ? ' certificate in this file could not be read and is not shown' : ' certificates in this file could not be read and are not shown')),
+      element('ul', {}, messages.map(function (message) { return element('li', {}, message); }))
+    ]));
+  }
+
   // ── Host connection banner ───────────────────────────────────────────────────
 
   function renderConnection(connection) {
@@ -681,6 +691,7 @@
 
   renderConnection(doc.connection);
   renderBundleReview(doc.bundleReview);
+  renderUnreadable(doc.unreadable);
 
   switch (doc.type) {
     case 'certificates': renderFileValidity(doc.validity, doc.certs.length); renderKeystore(doc.keystore); renderCerts(doc.certs, doc.warningDays); break;

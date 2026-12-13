@@ -1,8 +1,9 @@
 import * as crypto from "crypto";
-import { LocatedPemBlock, locatePemBlocks } from "./pemParser";
+import { certificatePemBlocks, LocatedPemBlock, locatePemBlocks } from "./pemParser";
 import { KeyInfo, parseKeyPemBlocks, spkiSha256Fingerprint } from "./keyParser";
 import { MAX_CERTIFICATES } from "./limits";
 import { safeCA } from "./certLinter";
+import { certificatePublicKey } from "./certParser";
 
 export type BundleFindingCode = "key-mismatch" | "key-encrypted" | "chain-order" | "missing-issuer";
 
@@ -93,7 +94,7 @@ export function reviewPemBundle(text: string, companion?: CompanionFile): Bundle
 }
 
 function certificatesFrom(blocks: LocatedPemBlock[]): ReviewCert[] {
-  const certBlocks = blocks.filter(block => block.type === "CERTIFICATE").slice(0, MAX_CERTIFICATES);
+  const certBlocks = certificatePemBlocks(blocks).slice(0, MAX_CERTIFICATES);
   return certBlocks.flatMap(block => {
     try {
       const x509 = new crypto.X509Certificate(block.pem);
@@ -101,7 +102,7 @@ function certificatesFrom(blocks: LocatedPemBlock[]): ReviewCert[] {
         block,
         x509,
         label: commonName(x509.subject) ?? x509.serialNumber,
-        spkiSha256: spkiSha256Fingerprint(x509.publicKey),
+        spkiSha256: spkiSha256Fingerprint(certificatePublicKey(x509)),
         isCA: safeCA(x509),
         selfSigned: issuedBy(x509, x509),
       }];
@@ -226,7 +227,7 @@ function locationOf(text: string, block: LocatedPemBlock): BundleFinding["locati
 /** Issuer name matches the child's issuer field and the issuer's public key verifies the child's signature. */
 function issuedBy(child: crypto.X509Certificate, issuer: crypto.X509Certificate): boolean {
   try {
-    return child.issuer === issuer.subject && child.verify(issuer.publicKey);
+    return child.issuer === issuer.subject && child.verify(certificatePublicKey(issuer));
   } catch {
     return false;
   }

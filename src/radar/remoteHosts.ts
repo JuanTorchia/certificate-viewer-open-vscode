@@ -2,6 +2,7 @@ import * as crypto from "crypto";
 import * as path from "path";
 import type * as vscode from "vscode";
 import { FetchedChain, fetchCertificateChain, HostTarget, parseHostTarget } from "../tools/hostChain";
+import { certificatePublicKey } from "../parsers/certParser";
 
 let vscodeRuntime: typeof vscode;
 
@@ -125,7 +126,7 @@ export function assessRemoteHost(entry: RemoteHostEntry, fetched: FetchedChain, 
   else if (daysToExpiry < 30) statuses.push("expires <30 days");
   if (!fetched.hostnameMatch) statuses.push("hostname mismatch");
   if (!fetched.trusted && last.subject !== last.issuer) statuses.push("incomplete chain");
-  if (leaf.subject === leaf.issuer && leaf.verify(leaf.publicKey)) statuses.push("self-signed");
+  if (leaf.subject === leaf.issuer && selfVerifies(leaf)) statuses.push("self-signed");
   if (weakKey(leaf)) statuses.push("weak key");
   if (!statuses.length) statuses.push("OK");
   return {
@@ -138,11 +139,25 @@ export function assessRemoteHost(entry: RemoteHostEntry, fetched: FetchedChain, 
   };
 }
 
+function selfVerifies(cert: crypto.X509Certificate): boolean {
+  try {
+    return cert.verify(certificatePublicKey(cert));
+  } catch {
+    return false;
+  }
+}
+
 function weakKey(cert: crypto.X509Certificate): boolean {
-  const details = cert.publicKey.asymmetricKeyDetails;
-  if (cert.publicKey.asymmetricKeyType === "rsa" || cert.publicKey.asymmetricKeyType === "rsa-pss") return (details?.modulusLength ?? 2048) < 2048;
-  if (cert.publicKey.asymmetricKeyType === "dsa") return (details?.modulusLength ?? 2048) < 2048;
-  if (cert.publicKey.asymmetricKeyType === "ec") return curveBits(details?.namedCurve) < 256;
+  let publicKey: crypto.KeyObject;
+  try {
+    publicKey = certificatePublicKey(cert);
+  } catch {
+    return false;
+  }
+  const details = publicKey.asymmetricKeyDetails;
+  if (publicKey.asymmetricKeyType === "rsa" || publicKey.asymmetricKeyType === "rsa-pss") return (details?.modulusLength ?? 2048) < 2048;
+  if (publicKey.asymmetricKeyType === "dsa") return (details?.modulusLength ?? 2048) < 2048;
+  if (publicKey.asymmetricKeyType === "ec") return curveBits(details?.namedCurve) < 256;
   return false;
 }
 

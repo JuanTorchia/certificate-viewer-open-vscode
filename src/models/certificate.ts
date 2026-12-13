@@ -1,5 +1,8 @@
 export interface CertificateSubject {
+  /** The most specific (last) CN. */
   commonName?: string;
+  /** Every CN in certificate order, set only when there is more than one. */
+  commonNames?: string[];
   organization?: string[];
   organizationalUnit?: string[];
   country?: string[];
