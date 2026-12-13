@@ -1,6 +1,7 @@
 import * as assert from "assert";
 import {
   applyAnswer,
+  hostReviewUrl,
   INITIAL_RATING_PROMPT_STATE,
   isMicrosoftVsCode,
   MAX_PROMPTS,
@@ -84,7 +85,7 @@ suite("ratingPrompt — shouldPrompt", () => {
     assert.strictEqual(shouldPrompt(dismissed, LATER_SESSION, daysAfter(44)), true);
   });
 
-  for (const answer of ["rate", "never"] as const) {
+  for (const answer of ["rate", "star", "never"] as const) {
     test(`stops permanently after "${answer}"`, () => {
       const answered = applyAnswer(ELIGIBLE, answer, daysAfter(14));
       assert.strictEqual(shouldPrompt(answered, LATER_SESSION, daysAfter(400)), false);
@@ -105,6 +106,18 @@ suite("ratingPrompt — reviewUrl", () => {
       reviewUrl("gmm", "certview"),
       "https://marketplace.visualstudio.com/items?itemName=gmm.certview&ssr=false#review-details"
     );
+  });
+});
+
+suite("ratingPrompt — hostReviewUrl", () => {
+  test("links Microsoft VS Code to the Marketplace", () => {
+    assert.strictEqual(hostReviewUrl("Visual Studio Code", "gmm", "certview"), reviewUrl("gmm", "certview"));
+  });
+
+  test("links other VS Code-based editors to Open VSX reviews", () => {
+    for (const appName of ["Cursor", "VSCodium", "Windsurf"]) {
+      assert.strictEqual(hostReviewUrl(appName, "gmm", "certview"), "https://open-vsx.org/extension/gmm/certview/reviews");
+    }
   });
 });
 

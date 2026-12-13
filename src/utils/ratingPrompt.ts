@@ -29,7 +29,10 @@ export interface RatingPromptSession {
 }
 
 /** The user's answer to the prompt; `undefined` means the notification was dismissed. */
-export type RatingPromptAnswer = "rate" | "later" | "never" | undefined;
+export type RatingPromptAnswer = "rate" | "star" | "later" | "never" | undefined;
+
+/** Source repository of the extension. */
+export const REPOSITORY_URL = "https://github.com/JuanTorchia/certificate-viewer-open-vscode";
 
 /** State before any meaningful use has been recorded. */
 export const INITIAL_RATING_PROMPT_STATE: RatingPromptState = {
@@ -87,7 +90,7 @@ export function applyAnswer(
   now: Date
 ): RatingPromptState {
   const shown = { ...state, promptCount: state.promptCount + 1 };
-  if (answer === "rate" || answer === "never") return { ...shown, done: true };
+  if (answer === "rate" || answer === "star" || answer === "never") return { ...shown, done: true };
   return { ...shown, snoozedUntil: now.getTime() + SNOOZE_DAYS * DAY_MS };
 }
 
@@ -100,6 +103,28 @@ export function applyAnswer(
 export function reviewUrl(publisher: string, name: string): string {
   const itemName = encodeURIComponent(`${publisher}.${name}`);
   return `https://marketplace.visualstudio.com/items?itemName=${itemName}&ssr=false#review-details`;
+}
+
+/**
+ * Open VSX review URL for an extension.
+ * @param publisher Extension namespace.
+ * @param name Extension name.
+ * @returns The URL of the extension's Open VSX reviews tab.
+ */
+export function openVsxReviewUrl(publisher: string, name: string): string {
+  return `https://open-vsx.org/extension/${encodeURIComponent(publisher)}/${encodeURIComponent(name)}/reviews`;
+}
+
+/**
+ * Review URL for the registry the host installs extensions from: the VS Code Marketplace
+ * in Microsoft VS Code, Open VSX in other VS Code-based editors.
+ * @param appName `vscode.env.appName`.
+ * @param publisher Extension publisher ID.
+ * @param name Extension name.
+ * @returns The review URL.
+ */
+export function hostReviewUrl(appName: string, publisher: string, name: string): string {
+  return isMicrosoftVsCode(appName) ? reviewUrl(publisher, name) : openVsxReviewUrl(publisher, name);
 }
 
 /**

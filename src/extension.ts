@@ -4,7 +4,7 @@ import { CertTreeProvider } from "./providers/certTreeProvider";
 import { CertDiagnosticsProvider } from "./providers/certDiagnostics";
 import { ParsedDocumentCache, ParsedDocumentStat } from "./parsers/parsedDocumentCache";
 import { LintWorkerClient } from "./parsers/lintWorkerClient";
-import { createRatingPrompt } from "./providers/ratingPromptController";
+import { createRatingPrompt, registerProjectLinksCommand } from "./providers/ratingPromptController";
 import { registerChainReorderCodeActions } from "./providers/bundleReview";
 import { OpenByContentCodeLensProvider } from "./providers/openByContent";
 import { CertificateRadar } from "./radar/certificateRadar";
@@ -49,7 +49,7 @@ export function activate(context: vscode.ExtensionContext): void {
   registerToolCommands(context, parsedDocumentCache, lintWorker);
   registerKeystoreCommands(context);
   registerLocalDevCaCommands(context);
-  context.subscriptions.push(registerInspectCommands(), EmbeddedCertificatesProvider.register(), CertManagerProvider.register());
+  context.subscriptions.push(registerInspectCommands(), registerProjectLinksCommand(), EmbeddedCertificatesProvider.register(), CertManagerProvider.register());
 
   // Command: Refresh tree
   context.subscriptions.push(

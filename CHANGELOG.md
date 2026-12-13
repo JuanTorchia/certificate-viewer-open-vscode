@@ -2,6 +2,14 @@
 
 All notable changes to CertView are documented here.
 
+## 0.16.0 - 2026-12-13
+
+### Added
+
+- The rating prompt offers **Star on GitHub** next to **Rate**, **Later** and **Don't ask again**. Its timing is unchanged: at most twice, never in the first session, only after regular use, and off with `certview.ratingPrompt.enabled`.
+- The prompt also appears in VS Code-based editors other than Microsoft VS Code; there **Rate** opens the Open VSX reviews page.
+- **CertView: Star on GitHub / Report an Issue** in the Command Palette opens the repository, the issue chooser or Discussions. Nothing is sent anywhere; the browser opens only when you pick an entry.
+
 ## 0.15.1 - 2026-12-13
 
 ### Fixed

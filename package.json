@@ -2,7 +2,7 @@
   "name": "certview",
   "displayName": "CertView: X.509 Certificate Inspector",
   "description": "Inspect X.509 certificates, SC-081 lifetime, revocation and keystores locally; validate cert-manager resources. No telemetry.",
-  "version": "0.15.1",
+  "version": "0.16.0",
   "publisher": "gmm",
   "license": "MIT",
   "packageManager": "pnpm@9.15.9",
@@ -130,6 +130,10 @@
       {
         "command": "certview.localDevCa",
         "title": "CertView: Local Development CA..."
+      },
+      {
+        "command": "certview.projectLinks",
+        "title": "CertView: Star on GitHub / Report an Issue"
       }
     ],
     "customEditors": [
@@ -384,8 +388,8 @@
         "certview.ratingPrompt.enabled": {
           "type": "boolean",
           "default": true,
-          "description": "Occasionally ask for a Marketplace rating after regular use.",
-          "markdownDescription": "Occasionally ask for a VS Code Marketplace rating after regular use (at most twice, never in the first session). Only shown in Microsoft VS Code."
+          "description": "Occasionally ask for a rating or a GitHub star after regular use.",
+          "markdownDescription": "Occasionally ask for a rating (VS Code Marketplace in Microsoft VS Code, Open VSX in other editors) or a GitHub star after regular use (at most twice, never in the first session)."
         }
       }
     }
