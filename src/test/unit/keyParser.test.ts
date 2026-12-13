@@ -24,21 +24,36 @@ function expectedSpkiSha256(pubFile: string): string {
  */
 type Fingerprint = "structure" | "seed" | "expanded";
 
-const CASES: Array<{ file: string; pub: string; algorithm: string; encoding?: string; format: string; fingerprint: Fingerprint }> = [
-  { file: "mldsa65-seed.key", pub: "mldsa65.pub", algorithm: "ML-DSA-65", encoding: "seed (32 bytes)", format: "PEM", fingerprint: "seed" },
-  { file: "mldsa65-both.key", pub: "mldsa65.pub", algorithm: "ML-DSA-65", encoding: "seed + expanded (32 + 4032 bytes)", format: "PEM", fingerprint: "seed" },
-  { file: "mldsa65-expanded.key", pub: "mldsa65.pub", algorithm: "ML-DSA-65", encoding: "expanded (4032 bytes)", format: "PEM", fingerprint: "expanded" },
-  { file: "mlkem768-seed.key", pub: "mlkem768.pub", algorithm: "ML-KEM-768", encoding: "seed (64 bytes)", format: "PEM", fingerprint: "seed" },
-  { file: "mlkem768-both.key", pub: "mlkem768.pub", algorithm: "ML-KEM-768", encoding: "seed + expanded (64 + 2400 bytes)", format: "PEM", fingerprint: "structure" },
-  { file: "mlkem768-expanded.key", pub: "mlkem768.pub", algorithm: "ML-KEM-768", encoding: "expanded (2400 bytes)", format: "PEM", fingerprint: "structure" },
-  { file: "slhdsa-sha2-128s.key", pub: "slhdsa-sha2-128s.pub", algorithm: "SLH-DSA-SHA2-128S", encoding: "SK.seed + SK.prf + PK.seed + PK.root (64 bytes)", format: "PEM", fingerprint: "structure" },
-  { file: "slhdsa-sha2-128s.der", pub: "slhdsa-sha2-128s.pub", algorithm: "SLH-DSA-SHA2-128S", encoding: "SK.seed + SK.prf + PK.seed + PK.root (64 bytes)", format: "DER", fingerprint: "structure" },
-  { file: "slhdsa-sha2-128s.pub", pub: "slhdsa-sha2-128s.pub", algorithm: "SLH-DSA-SHA2-128S", format: "PEM", fingerprint: "structure" },
+interface KeyCase { file: string; pub: string; algorithm: string; encoding?: string; format: string; fingerprint: Fingerprint; bytes: () => Buffer }
+
+/** Private key fixtures are committed as DER only; the PEM variant is wrapped at test time. */
+function privateKeyCases(name: string, pub: string, algorithm: string, encoding: string, fingerprint: Fingerprint): KeyCase[] {
+  return [
+    { file: `${name}.der`, pub, algorithm, encoding, format: "DER", fingerprint, bytes: () => read(`${name}.der`) },
+    { file: `${name}.key`, pub, algorithm, encoding, format: "PEM", fingerprint, bytes: () => privateKeyPem(`${name}.der`) },
+  ];
+}
+
+const SLH_DSA_ENCODING = "SK.seed + SK.prf + PK.seed + PK.root (64 bytes)";
+const CASES: KeyCase[] = [
+  ...privateKeyCases("mldsa65-seed", "mldsa65.pub", "ML-DSA-65", "seed (32 bytes)", "seed"),
+  ...privateKeyCases("mldsa65-both", "mldsa65.pub", "ML-DSA-65", "seed + expanded (32 + 4032 bytes)", "seed"),
+  ...privateKeyCases("mldsa65-expanded", "mldsa65.pub", "ML-DSA-65", "expanded (4032 bytes)", "expanded"),
+  ...privateKeyCases("mlkem768-seed", "mlkem768.pub", "ML-KEM-768", "seed (64 bytes)", "seed"),
+  ...privateKeyCases("mlkem768-both", "mlkem768.pub", "ML-KEM-768", "seed + expanded (64 + 2400 bytes)", "structure"),
+  ...privateKeyCases("mlkem768-expanded", "mlkem768.pub", "ML-KEM-768", "expanded (2400 bytes)", "structure"),
+  ...privateKeyCases("slhdsa-sha2-128s", "slhdsa-sha2-128s.pub", "SLH-DSA-SHA2-128S", SLH_DSA_ENCODING, "structure"),
+  { file: "slhdsa-sha2-128s.pub", pub: "slhdsa-sha2-128s.pub", algorithm: "SLH-DSA-SHA2-128S", format: "PEM", fingerprint: "structure", bytes: () => read("slhdsa-sha2-128s.pub") },
 ];
+
+function privateKeyPem(derFile: string): Buffer {
+  const body = read(derFile).toString("base64").match(/.{1,64}/g)!.join("\n");
+  return Buffer.from(`-----BEGIN PRIVATE KEY-----\n${body}\n-----END PRIVATE KEY-----\n`);
+}
 
 const SEED_SUPPORT = runtimeSupports("ml-dsa-65") && runtimeSupports("ml-kem-768");
 
-function assertPqcKey(info: KeyInfo, item: typeof CASES[number], expandedSupport: boolean): void {
+function assertPqcKey(info: KeyInfo, item: KeyCase, expandedSupport: boolean): void {
   assert.strictEqual(info.algorithm, item.algorithm, item.file);
   assert.strictEqual(info.display, item.algorithm, item.file);
   assert.strictEqual(info.format, item.format, item.file);
@@ -93,7 +108,7 @@ function withBoringSslLikeCrypto(run: () => void): void {
 
 function loadsExpandedMlDsa(): boolean {
   try {
-    crypto.createPrivateKey(read("mldsa65-expanded.key"));
+    crypto.createPrivateKey({ key: read("mldsa65-expanded.der"), format: "der", type: "pkcs8" });
     return true;
   } catch {
     return false;
@@ -111,19 +126,20 @@ function runtimeSupports(algorithm: string): boolean {
 
 suite("keyParser — ML-DSA, ML-KEM and SLH-DSA private keys", () => {
   for (const item of CASES) {
-    test(`${item.file} shows algorithm, encoding and SPKI fingerprint in this runtime`, () => {
-      assertPqcKey(parseKeyFile(read(item.file), item.file)[0], item, SEED_SUPPORT && loadsExpandedMlDsa());
+    test(`${item.file} (${item.format}) shows algorithm, encoding and SPKI fingerprint in this runtime`, () => {
+      assertPqcKey(parseKeyFile(item.bytes(), item.file)[0], item, SEED_SUPPORT && loadsExpandedMlDsa());
     });
 
-    test(`${item.file} shows algorithm, encoding and SPKI fingerprint under BoringSSL`, () => {
-      withBoringSslLikeCrypto(() => assertPqcKey(parseKeyFile(read(item.file), item.file)[0], item, false));
+    test(`${item.file} (${item.format}) shows algorithm, encoding and SPKI fingerprint under BoringSSL`, () => {
+      withBoringSslLikeCrypto(() => assertPqcKey(parseKeyFile(item.bytes(), item.file)[0], item, false));
     });
   }
 
   test("an ML-DSA certificate bundle with a seed + expanded key names the key under BoringSSL", function () {
     if (!SEED_SUPPORT) this.skip();
     withBoringSslLikeCrypto(() => {
-      const doc = parseDocument(read("mldsa65-bundle.pem"), "mldsa65-bundle.pem");
+      const bundle = Buffer.concat([read("mldsa65-cert.pem"), privateKeyPem("mldsa65-both.der")]);
+      const doc = parseDocument(bundle, "mldsa65-bundle.pem");
       assert.strictEqual(doc.type, "bundle");
       assert.strictEqual(doc.keys.length, 1);
       assert.strictEqual(doc.keys[0].algorithm, "ML-DSA-65");
@@ -133,7 +149,7 @@ suite("keyParser — ML-DSA, ML-KEM and SLH-DSA private keys", () => {
 
   test("an ML-DSA expanded key under BoringSSL explains that the public key needs the seed", () => {
     withBoringSslLikeCrypto(() => {
-      const info = parseKeyFile(read("mldsa65-expanded.key"), "mldsa65-expanded.key")[0];
+      const info = parseKeyFile(privateKeyPem("mldsa65-expanded.der"), "mldsa65-expanded.key")[0];
       assert.strictEqual(info.spkiFingerprints, undefined);
       assert.match(info.note ?? "", /seed/);
     });
