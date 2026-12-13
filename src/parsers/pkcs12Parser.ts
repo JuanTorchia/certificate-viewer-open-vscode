@@ -1,3 +1,4 @@
+import * as crypto from "crypto";
 import * as forge from "node-forge";
 import { parseCertificateFile } from "./certParser";
 import { CertificateInfo } from "../models/certificate";
@@ -6,6 +7,9 @@ import { assertWithinInputLimit, MAX_CERTIFICATES, MAX_PKCS12_KDF_ITERATIONS } f
 const CMS_DATA_OID = "1.2.840.113549.1.7.1";
 const PBES2_OID = "1.2.840.113549.1.5.13";
 const PBKDF2_OID = "1.2.840.113549.1.5.12";
+const PBMAC1_OID = "1.2.840.113549.1.5.14";
+const HMAC_SHA1_OID = "1.2.840.113549.2.7";
+const MAX_PBMAC1_KEY_LENGTH = 512;
 const PKCS12_PBE_OID_PREFIX = "1.2.840.113549.1.12.1.";
 
 export interface Pkcs12Algorithms {
@@ -24,14 +28,25 @@ const ALGORITHM_NAMES: Record<string, string> = {
   "2.16.840.1.101.3.4.2.1": "SHA-256",
   "2.16.840.1.101.3.4.2.2": "SHA-384",
   "2.16.840.1.101.3.4.2.3": "SHA-512",
+  [HMAC_SHA1_OID]: "HMAC-SHA1",
+  "1.2.840.113549.2.9": "HMAC-SHA256",
+  "1.2.840.113549.2.10": "HMAC-SHA384",
+  "1.2.840.113549.2.11": "HMAC-SHA512",
+};
+
+const HMAC_ALGORITHMS: Record<string, { digest: string; outputBytes: number }> = {
+  [HMAC_SHA1_OID]: { digest: "sha1", outputBytes: 20 },
+  "1.2.840.113549.2.9": { digest: "sha256", outputBytes: 32 },
+  "1.2.840.113549.2.10": { digest: "sha384", outputBytes: 48 },
+  "1.2.840.113549.2.11": { digest: "sha512", outputBytes: 64 },
 };
 
 /** Reads container algorithms without decrypting or exposing key material. */
 export function inspectPkcs12Algorithms(raw: Uint8Array): Pkcs12Algorithms {
   const root = forge.asn1.fromDer(forge.util.createBuffer(Buffer.from(raw).toString("binary")));
   const pfx = asn1Children(root) ?? [];
-  const digestAlgorithm = asn1Children(asn1Children(asn1Children(pfx[2])?.[0])?.[0])?.[0];
-  const macOid = asn1Oid(digestAlgorithm);
+  const digestAlgorithm = asn1Children(asn1Children(asn1Children(pfx[2])?.[0])?.[0]);
+  const macOid = asn1Oid(digestAlgorithm?.[0]);
   const found = new Set<string>();
   const visit = (node: forge.asn1.Asn1): void => {
     const values = asn1Children(node);
@@ -53,13 +68,20 @@ export function inspectPkcs12Algorithms(raw: Uint8Array): Pkcs12Algorithms {
   };
   visit(root);
   const encryption = [...found];
-  const mac = macOid ? (ALGORITHM_NAMES[macOid] ?? macOid) : undefined;
+  const mac = macOid === PBMAC1_OID ? pbmac1Name(digestAlgorithm?.[1]) : macOid ? (ALGORITHM_NAMES[macOid] ?? macOid) : undefined;
   return { encryption, mac, legacy: encryption.some(name => /RC2-40|3DES|SHA-1/i.test(name)) || mac === "SHA-1" };
 }
 
 export class Pkcs12PasswordError extends Error {
   constructor() {
     super("PKCS#12: invalid password or failed MAC verification");
+  }
+}
+
+/** The MAC algorithm cannot be verified, so the password cannot be judged right or wrong. */
+export class Pkcs12UnsupportedMacError extends Error {
+  constructor(detail: string) {
+    super(`PKCS#12: unsupported MAC (${detail}); CertView cannot verify this store's integrity`);
   }
 }
 
@@ -76,24 +98,7 @@ export function parsePkcs12(raw: Uint8Array, password: string): CertificateInfo[
 }
 
 export function extractPkcs12CertPems(raw: Uint8Array, password: string): string[] {
-  assertWithinInputLimit(raw.byteLength, "PKCS#12 file");
-  let p12: forge.pkcs12.Pkcs12Pfx;
-  try {
-    const buf = forge.util.createBuffer(Buffer.from(raw).toString("binary"));
-    const asn1 = forge.asn1.fromDer(buf);
-    assertSafePkcs12Iterations(asn1);
-    p12 = forge.pkcs12.pkcs12FromAsn1(asn1, false, password);
-  } catch (e) {
-    if (e instanceof Pkcs12IterationError) {
-      throw e;
-    }
-    const msg = e instanceof Error ? e.message : String(e);
-    if (/mac|password|integrity|verify|invalid/i.test(msg)) {
-      throw new Pkcs12PasswordError();
-    }
-    throw e;
-  }
-
+  const p12 = openPfx(raw, password);
   const pems: string[] = [];
   for (const sc of p12.safeContents) {
     for (const bag of sc.safeBags) {
@@ -125,17 +130,7 @@ export interface ManagedPkcs12Entry {
 
 /** Reads complete PKCS#12 entries for the explicitly invoked manager. No key bytes are logged or rendered. */
 export function readPkcs12Entries(raw: Uint8Array, password: string): ManagedPkcs12Entry[] {
-  assertWithinInputLimit(raw.byteLength, "PKCS#12 file");
-  let p12: forge.pkcs12.Pkcs12Pfx;
-  try {
-    const asn1 = forge.asn1.fromDer(forge.util.createBuffer(Buffer.from(raw).toString("binary")));
-    assertSafePkcs12Iterations(asn1);
-    p12 = forge.pkcs12.pkcs12FromAsn1(asn1, false, password);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    if (/mac|password|integrity|verify|decrypt/i.test(message)) throw new Pkcs12PasswordError();
-    throw error;
-  }
+  const p12 = openPfx(raw, password);
 
   interface BagShape {
     type: string;
@@ -188,6 +183,119 @@ export function readPkcs12Entries(raw: Uint8Array, password: string): ManagedPkc
     }); usedAliases.add(entries[entries.length - 1].alias);
   });
   return entries;
+}
+
+function openPfx(raw: Uint8Array, password: string): forge.pkcs12.Pkcs12Pfx {
+  assertWithinInputLimit(raw.byteLength, "PKCS#12 file");
+  let pfx: forge.asn1.Asn1;
+  try {
+    pfx = forge.asn1.fromDer(forge.util.createBuffer(Buffer.from(raw).toString("binary")));
+  } catch (error) {
+    throw classifyForgeError(error);
+  }
+  assertSafePkcs12Iterations(pfx);
+  // node-forge only knows the RFC 7292 MAC: verify PBMAC1 here and hand it the PFX without macData.
+  const verified = verifyPbmac1(pfx, password);
+  try {
+    return forge.pkcs12.pkcs12FromAsn1(verified, false, password);
+  } catch (error) {
+    throw classifyForgeError(error);
+  }
+}
+
+function classifyForgeError(error: unknown): unknown {
+  const message = error instanceof Error ? error.message : String(error);
+  const unsupported = /unsupported MAC algorithm: (\S+)/i.exec(message);
+  if (unsupported) return new Pkcs12UnsupportedMacError(ALGORITHM_NAMES[unsupported[1]] ?? unsupported[1]);
+  if (/mac|password|integrity|verify|invalid|decrypt/i.test(message)) return new Pkcs12PasswordError();
+  return error;
+}
+
+interface Pbmac1Parameters {
+  salt: Buffer;
+  iterations: forge.asn1.Asn1;
+  keyLength?: number;
+  prf?: { digest: string; outputBytes: number };
+  prfOid: string;
+  mac?: { digest: string; outputBytes: number };
+  macOid?: string;
+}
+
+/** RFC 9579 PBMAC1 parameters: PBKDF2 with an explicit key length, then an HMAC. */
+function readPbmac1Parameters(parameters: forge.asn1.Asn1 | undefined): Pbmac1Parameters | undefined {
+  const [kdf, scheme] = asn1Children(parameters) ?? [];
+  const kdfValues = asn1Children(kdf);
+  if (asn1Oid(kdfValues?.[0]) !== PBKDF2_OID) return undefined;
+  const [salt, iterations, ...rest] = asn1Children(kdfValues?.[1]) ?? [];
+  if (salt?.type !== forge.asn1.Type.OCTETSTRING || typeof salt.value !== "string" || iterations?.type !== forge.asn1.Type.INTEGER) return undefined;
+  const keyLengthNode = rest[0]?.type === forge.asn1.Type.INTEGER ? rest.shift() : undefined;
+  const prfOid = asn1Oid(asn1Children(rest[0])?.[0]) ?? HMAC_SHA1_OID;
+  const macOid = asn1Oid(asn1Children(scheme)?.[0]);
+  return {
+    salt: Buffer.from(salt.value, "binary"),
+    iterations,
+    keyLength: keyLengthNode && typeof keyLengthNode.value === "string" ? smallInteger(keyLengthNode.value) : undefined,
+    prf: HMAC_ALGORITHMS[prfOid],
+    prfOid,
+    mac: macOid ? HMAC_ALGORITHMS[macOid] : undefined,
+    macOid,
+  };
+}
+
+function pbmac1Name(parameters: forge.asn1.Asn1 | undefined): string {
+  const params = readPbmac1Parameters(parameters);
+  if (!params) return "PBMAC1";
+  const prf = ALGORITHM_NAMES[params.prfOid] ?? params.prfOid;
+  const mac = params.macOid ? (ALGORITHM_NAMES[params.macOid] ?? params.macOid) : "unknown MAC";
+  return prf === mac ? `PBMAC1 (PBKDF2-${prf})` : `PBMAC1 (PBKDF2-${prf}, ${mac})`;
+}
+
+function verifyPbmac1(pfx: forge.asn1.Asn1, password: string): forge.asn1.Asn1 {
+  const pfxValues = asn1Children(pfx);
+  const digestInfo = asn1Children(asn1Children(pfxValues?.[2])?.[0]);
+  const algorithm = asn1Children(digestInfo?.[0]);
+  if (!pfxValues || asn1Oid(algorithm?.[0]) !== PBMAC1_OID) return pfx;
+
+  const params = readPbmac1Parameters(algorithm?.[1]);
+  if (!params) throw new Pkcs12UnsupportedMacError("PBMAC1 without PBKDF2 parameters");
+  if (!params.prf) throw new Pkcs12UnsupportedMacError(`PBMAC1 PBKDF2 PRF ${params.prfOid}`);
+  if (!params.mac) throw new Pkcs12UnsupportedMacError(`PBMAC1 message authentication scheme ${params.macOid ?? "missing"}`);
+  if (params.keyLength === undefined || params.keyLength > MAX_PBMAC1_KEY_LENGTH) {
+    throw new Pkcs12UnsupportedMacError("PBMAC1 without a valid PBKDF2 key length");
+  }
+  // A key shorter than the HMAC output lets a forged store pass with a weak MAC key, so refuse it.
+  if (params.keyLength < params.mac.outputBytes) {
+    throw new Pkcs12UnsupportedMacError(`PBMAC1 HMAC key length of ${params.keyLength} bytes is shorter than the ${params.mac.outputBytes}-byte HMAC output`);
+  }
+  assertIterationLimit(typeof params.iterations.value === "string" ? params.iterations.value : "", "PKCS#12 PBMAC1");
+
+  const expected = digestInfo?.[1];
+  const authSafe = authSafeContent(pfxValues[1]);
+  if (expected?.type !== forge.asn1.Type.OCTETSTRING || typeof expected.value !== "string" || authSafe === undefined) {
+    throw new Pkcs12UnsupportedMacError("malformed PBMAC1 MacData");
+  }
+  const key = crypto.pbkdf2Sync(Buffer.from(password, "utf8"), params.salt, smallInteger(params.iterations.value as string)!, params.keyLength, params.prf.digest);
+  const actual = crypto.createHmac(params.mac.digest, key).update(authSafe).digest();
+  const wanted = Buffer.from(expected.value, "binary");
+  if (wanted.length !== actual.length || !crypto.timingSafeEqual(wanted, actual)) throw new Pkcs12PasswordError();
+  return forge.asn1.create(pfx.tagClass, pfx.type, true, pfxValues.slice(0, 2));
+}
+
+function authSafeContent(contentInfo: forge.asn1.Asn1 | undefined): Buffer | undefined {
+  const values = asn1Children(contentInfo);
+  const content = asn1Children(values?.[1])?.[0];
+  if (asn1Oid(values?.[0]) !== CMS_DATA_OID || content?.type !== forge.asn1.Type.OCTETSTRING) return undefined;
+  if (typeof content.value === "string") return Buffer.from(content.value, "binary");
+  // BER constructed OCTET STRING: the MAC covers the concatenated primitive segments.
+  const segments = asn1Children(content)?.map(part => typeof part.value === "string" ? part.value : undefined);
+  return segments?.every(part => part !== undefined) ? Buffer.from(segments.join(""), "binary") : undefined;
+}
+
+function smallInteger(encoded: string): number | undefined {
+  if (encoded.length === 0 || encoded.length > 6 || (encoded.charCodeAt(0) & 0x80) !== 0) return undefined;
+  let value = 0;
+  for (let index = 0; index < encoded.length; index += 1) value = value * 256 + encoded.charCodeAt(index);
+  return value;
 }
 
 function uniqueAlias(base: string, used: Set<string>): string {

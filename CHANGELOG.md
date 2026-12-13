@@ -2,6 +2,19 @@
 
 All notable changes to CertView are documented here.
 
+## 0.15.1 - 2026-12-13
+
+### Fixed
+
+- PKCS#12 stores protected with a PBMAC1 MAC (RFC 9579, `openssl pkcs12 -export -pbmac1_pbkdf2`, the JDK 28 `keytool` default) open with the right password; they were reported as "invalid password or failed MAC verification". CertView verifies the PBKDF2/HMAC MAC itself, refuses HMAC keys shorter than the HMAC output, and names the MAC, e.g. "PBMAC1 (PBKDF2-HMAC-SHA256)".
+- A PKCS#12 MAC algorithm CertView cannot verify is reported as unsupported instead of as a wrong password.
+- ML-DSA and ML-KEM private keys in the OpenSSL 3.5 default (seed + expanded) and expanded-only encodings, and SLH-DSA keys, open inside VS Code. Its Electron runtime (BoringSSL) loads only seed-only ML-DSA/ML-KEM keys and no SLH-DSA, so they showed "Unsupported private key" or a raw `PRIVATE_KEY_WAS_NOT_SEED`/`UNSUPPORTED_ALGORITHM` error. CertView now reads the PKCS#8 itself, shows the private key encoding, retries with the seed and derives the public key from SLH-DSA and expanded ML-KEM keys. SLH-DSA public keys open there too.
+
+### Tests
+
+- PBMAC1 fixtures generated with OpenSSL 3.5.5 and ML-DSA-65, ML-KEM-768 and SLH-DSA-SHA2-128s keys in every encoding.
+- CI runs the unit suite inside the VS Code Electron runtime downloaded by `@vscode/test-electron`.
+
 ## 0.15.0 - 2026-12-11
 
 ### Added

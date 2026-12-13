@@ -244,7 +244,10 @@ Stores without a password open directly. Otherwise CertView asks for the passwor
 PKCS#12 files show the PBE and MAC algorithms they use. Stores protected with
 legacy RC2-40, 3DES or a SHA-1 MAC still open through node-forge; the viewer
 explains why OpenSSL 3 may report `unsupported` and provides explicit `openssl
-pkcs12 -legacy` export and modern AES/SHA-256 re-encode commands.
+pkcs12 -legacy` export and modern AES/SHA-256 re-encode commands. Stores with an
+RFC 9579 PBMAC1 MAC (`openssl pkcs12 -export -pbmac1_pbkdf2`, and the JDK 28
+`keytool` default) are verified with PBKDF2 and HMAC; a MAC CertView cannot verify
+is reported as unsupported instead of as a wrong password.
 
 ## Tools: convert, generate, compare, local CA
 
@@ -395,8 +398,8 @@ Confirm VS Code 1.85+, record the CertView version and OS, and reproduce with a 
 - CRL parsing extracts issuer, thisUpdate, nextUpdate, revoked-entry count, signature algorithm, selected CRL extensions, and CRL fingerprints.
 - Mixed PEM files that contain both certificate and key blocks are shown as a bundle instead of dropping key blocks.
 - Public and private key views include SHA-1 and SHA-256 fingerprints over the DER-encoded SubjectPublicKeyInfo.
-- Newer algorithms such as ML-DSA depend on the VS Code extension host's Node.js and OpenSSL support.
-- Algorithm support is runtime-dependent. CertView displays algorithms that Node.js can parse from X.509 SubjectPublicKeyInfo, PKCS#8, SPKI, or JWK inputs. RSA, RSA-PSS, EC, Ed25519, Ed448, and runtime-supported ML-DSA keys are covered by tests or guarded runtime checks. ML-KEM support depends on the extension host's Node.js/OpenSSL key import support and is not guaranteed on older runtimes.
+- Newer algorithms such as ML-DSA depend on the VS Code extension host's Node.js and crypto library. VS Code's Electron uses BoringSSL, which loads only seed-only ML-DSA/ML-KEM private keys and has no SLH-DSA; CertView then reads the key's PKCS#8 itself and shows the algorithm and private key encoding (seed, expanded or both), retries with the seed, and takes the public key from SLH-DSA and expanded ML-KEM keys. Only an expanded-only ML-DSA key lacks a fingerprint there.
+- Algorithm support is runtime-dependent. CertView displays algorithms that Node.js can parse from X.509 SubjectPublicKeyInfo, PKCS#8, SPKI, or JWK inputs. RSA, RSA-PSS, EC, Ed25519, Ed448, ML-DSA, ML-KEM and SLH-DSA keys are covered by tests, and the unit suite also runs inside VS Code's Electron runtime in CI.
 - The key viewer and bundle review detect encrypted private-key files without decrypting or prompting. The explicitly invoked keystore manager prompts only for the keystore/entry operations the user selected.
 - The PEM bundle review reads at most one same-named sibling file (subject to the 5 MiB limit), compares public keys only, and never displays or copies private key material.
 - Lint, SC-081 and point-in-time revocation findings are advisory. They do not establish certificate trust, complete WebPKI compliance, RFC 5280 path validation, FIPS compliance, Common Criteria conformance, or organizational policy compliance.
@@ -421,6 +424,10 @@ exported or converted.
 **Rate / report issues** — if CertView helps you, [leave a review on the Marketplace](https://marketplace.visualstudio.com/items?itemName=gmm.certview&ssr=false#review-details); bugs and gaps go to [GitHub issues](https://github.com/JuanTorchia/certificate-viewer-open-vscode/issues).
 
 ## Release Notes
+
+### 0.15.1
+
+- PKCS#12 stores with a PBMAC1 MAC (RFC 9579) open with the right password instead of reporting it as wrong, and unsupported MACs are no longer reported as wrong passwords. ML-DSA, ML-KEM and SLH-DSA private keys open inside VS Code (Electron/BoringSSL) with their algorithm, encoding and fingerprint.
 
 ### 0.15.0
 

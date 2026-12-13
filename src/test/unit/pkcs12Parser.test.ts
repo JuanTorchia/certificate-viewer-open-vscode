@@ -3,8 +3,9 @@ import { execFileSync } from "child_process";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
+import * as crypto from "crypto";
 import * as forge from "node-forge";
-import { extractPkcs12CertPems, inspectPkcs12Algorithms, parsePkcs12, Pkcs12PasswordError } from "../../parsers/pkcs12Parser";
+import { extractPkcs12CertPems, inspectPkcs12Algorithms, parsePkcs12, Pkcs12PasswordError, Pkcs12UnsupportedMacError, readPkcs12Entries } from "../../parsers/pkcs12Parser";
 
 const FIXTURES = path.resolve(__dirname, "../fixtures/certs/malformed/pkcs12");
 const PKCS12_FIXTURES = {
@@ -14,6 +15,66 @@ const PKCS12_FIXTURES = {
   "wrong-password.p12": path.join(FIXTURES, "wrong-password.p12"),
 } as const;
 const readBin = (f: keyof typeof PKCS12_FIXTURES): Buffer => fs.readFileSync(PKCS12_FIXTURES[f]);
+const PBMAC1_FIXTURES = path.resolve(__dirname, "../fixtures/certs/pkcs12");
+const readPbmac1 = (name: string): Buffer => fs.readFileSync(path.join(PBMAC1_FIXTURES, name));
+const HMAC_OIDS = { sha1: "1.2.840.113549.2.7", sha256: "1.2.840.113549.2.9", sha512: "1.2.840.113549.2.11" } as const;
+
+suite("pkcs12Parser — PBMAC1 (RFC 9579)", () => {
+  for (const [fixture, name] of [
+    ["pbmac1-sha256.p12", "PBMAC1 (PBKDF2-HMAC-SHA256)"],
+    ["pbmac1-sha512.p12", "PBMAC1 (PBKDF2-HMAC-SHA512, HMAC-SHA256)"],
+  ] as const) {
+    test(`opens the OpenSSL ${fixture} store with the right password`, () => {
+      const pfx = readPbmac1(fixture);
+      const certs = parsePkcs12(pfx, "changeit");
+      assert.strictEqual(certs.length, 1);
+      assert.strictEqual(certs[0].subject.commonName, "pbmac1.example.test");
+      const entries = readPkcs12Entries(pfx, "changeit");
+      assert.strictEqual(entries.length, 1);
+      assert.strictEqual(entries[0].kind, "private-key");
+      assert.ok(entries[0].pkcs8);
+      const algorithms = inspectPkcs12Algorithms(pfx);
+      assert.strictEqual(algorithms.mac, name);
+      assert.strictEqual(algorithms.legacy, false);
+    });
+
+    test(`rejects the OpenSSL ${fixture} store with a wrong password`, () => {
+      const pfx = readPbmac1(fixture);
+      for (const open of [parsePkcs12, readPkcs12Entries]) {
+        assert.throws(() => open(pfx, "wrong-password"), (error: unknown) => error instanceof Pkcs12PasswordError);
+      }
+    });
+  }
+
+  test("rejects a PBMAC1 store whose HMAC key is shorter than the HMAC output, even with the right password", () => {
+    const pfx = rebuildPbmac1(readPbmac1("pbmac1-sha256.p12"), "changeit", { keyLength: 16, hmac: "sha256" });
+    assert.throws(() => parsePkcs12(pfx, "changeit"), (error: unknown) => {
+      assert.ok(error instanceof Pkcs12UnsupportedMacError);
+      assert.match((error as Error).message, /key length/i);
+      return true;
+    });
+  });
+
+  test("accepts a re-encoded PBMAC1 store with an HMAC-SHA1 PRF and a key as long as its output", () => {
+    const pfx = rebuildPbmac1(readPbmac1("pbmac1-sha256.p12"), "changeit", { keyLength: 20, hmac: "sha1" });
+    assert.strictEqual(parsePkcs12(pfx, "changeit")[0].subject.commonName, "pbmac1.example.test");
+    assert.strictEqual(inspectPkcs12Algorithms(pfx).mac, "PBMAC1 (PBKDF2-HMAC-SHA1)");
+  });
+
+  test("rejects an enormous PBMAC1 PBKDF2 iteration count before deriving the key", () => {
+    const pfx = rebuildPbmac1(readPbmac1("pbmac1-sha256.p12"), "changeit", { keyLength: 32, hmac: "sha256", iterations: 10_000_000 });
+    assert.throws(() => parsePkcs12(pfx, "changeit"), /PBMAC1 iteration count exceeds the maximum/);
+  });
+
+  test("reports an unsupported MAC digest instead of a password error", () => {
+    const pfx = minimalPfxWithMacIterations("\x01", "1.2.156.10197.1.401");
+    assert.throws(() => parsePkcs12(pfx, ""), (error: unknown) => {
+      assert.ok(error instanceof Pkcs12UnsupportedMacError);
+      assert.ok(!(error instanceof Pkcs12PasswordError));
+      return true;
+    });
+  });
+});
 
 suite("pkcs12Parser — corrupt input handling", () => {
   test("identifies legacy RC2-40, 3DES and SHA-1 MAC algorithms", () => {
@@ -211,7 +272,46 @@ suite("pkcs12Parser — corrupt input handling", () => {
   });
 });
 
-function minimalPfxWithMacIterations(iterations: string): Buffer {
+function rebuildPbmac1(raw: Buffer, password: string, options: { keyLength: number; hmac: keyof typeof HMAC_OIDS; iterations?: number }): Buffer {
+  const asn1 = forge.asn1;
+  const pfx = asn1.fromDer(forge.util.createBuffer(raw.toString("binary")));
+  const values = pfx.value as forge.asn1.Asn1[];
+  const authSafe = ((values[1].value as forge.asn1.Asn1[])[1].value as forge.asn1.Asn1[])[0].value as string;
+  const salt = crypto.randomBytes(16);
+  const iterations = options.iterations ?? 2048;
+  const key = iterations > 100_000 ? Buffer.alloc(options.keyLength) : crypto.pbkdf2Sync(Buffer.from(password, "utf8"), salt, iterations, options.keyLength, options.hmac);
+  const mac = crypto.createHmac(options.hmac, key).update(Buffer.from(authSafe, "binary")).digest();
+  const hmacAlgorithm = (): forge.asn1.Asn1 => asn1.create(asn1.Class.UNIVERSAL, asn1.Type.SEQUENCE, true, [
+    asn1.create(asn1.Class.UNIVERSAL, asn1.Type.OID, false, asn1.oidToDer(HMAC_OIDS[options.hmac]).getBytes()),
+    asn1.create(asn1.Class.UNIVERSAL, asn1.Type.NULL, false, ""),
+  ]);
+  const int = (value: number): forge.asn1.Asn1 => asn1.create(asn1.Class.UNIVERSAL, asn1.Type.INTEGER, false, asn1.integerToDer(value).getBytes());
+  const macData = asn1.create(asn1.Class.UNIVERSAL, asn1.Type.SEQUENCE, true, [
+    asn1.create(asn1.Class.UNIVERSAL, asn1.Type.SEQUENCE, true, [
+      asn1.create(asn1.Class.UNIVERSAL, asn1.Type.SEQUENCE, true, [
+        asn1.create(asn1.Class.UNIVERSAL, asn1.Type.OID, false, asn1.oidToDer("1.2.840.113549.1.5.14").getBytes()),
+        asn1.create(asn1.Class.UNIVERSAL, asn1.Type.SEQUENCE, true, [
+          asn1.create(asn1.Class.UNIVERSAL, asn1.Type.SEQUENCE, true, [
+            asn1.create(asn1.Class.UNIVERSAL, asn1.Type.OID, false, asn1.oidToDer("1.2.840.113549.1.5.12").getBytes()),
+            asn1.create(asn1.Class.UNIVERSAL, asn1.Type.SEQUENCE, true, [
+              asn1.create(asn1.Class.UNIVERSAL, asn1.Type.OCTETSTRING, false, salt.toString("binary")),
+              int(iterations),
+              int(options.keyLength),
+              hmacAlgorithm(),
+            ]),
+          ]),
+          hmacAlgorithm(),
+        ]),
+      ]),
+      asn1.create(asn1.Class.UNIVERSAL, asn1.Type.OCTETSTRING, false, mac.toString("binary")),
+    ]),
+    asn1.create(asn1.Class.UNIVERSAL, asn1.Type.OCTETSTRING, false, "NOT USED"),
+    int(1),
+  ]);
+  return Buffer.from(asn1.toDer(asn1.create(asn1.Class.UNIVERSAL, asn1.Type.SEQUENCE, true, [values[0], values[1], macData])).getBytes(), "binary");
+}
+
+function minimalPfxWithMacIterations(iterations: string, digestOid = forge.pki.oids.sha256): Buffer {
   const asn1 = forge.asn1;
   const emptyAuthenticatedSafe = asn1.toDer(
     asn1.create(asn1.Class.UNIVERSAL, asn1.Type.SEQUENCE, true, [])
@@ -227,7 +327,7 @@ function minimalPfxWithMacIterations(iterations: string): Buffer {
     asn1.create(asn1.Class.UNIVERSAL, asn1.Type.SEQUENCE, true, [
       asn1.create(asn1.Class.UNIVERSAL, asn1.Type.SEQUENCE, true, [
         asn1.create(asn1.Class.UNIVERSAL, asn1.Type.SEQUENCE, true, [
-          asn1.create(asn1.Class.UNIVERSAL, asn1.Type.OID, false, asn1.oidToDer(forge.pki.oids.sha256).getBytes()),
+          asn1.create(asn1.Class.UNIVERSAL, asn1.Type.OID, false, asn1.oidToDer(digestOid).getBytes()),
         ]),
         asn1.create(asn1.Class.UNIVERSAL, asn1.Type.OCTETSTRING, false, "\x00".repeat(32)),
       ]),
