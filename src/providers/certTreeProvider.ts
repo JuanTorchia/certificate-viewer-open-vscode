@@ -279,6 +279,7 @@ export class CertTreeProvider implements vscode.TreeDataProvider<CertTreeItem> {
       ["Kind", key.kind],
       ["Algorithm", key.algorithm],
       ["Format", key.format],
+      ["Encoding", key.encoding],
       ["Size", key.keySize ? `${key.keySize} bit` : undefined],
       ["Curve", key.curve],
       ["Public Exponent", key.publicExponent],

@@ -1,5 +1,8 @@
 import * as crypto from "crypto";
 import * as forge from "node-forge";
+import { AsnParser, AsnSerializer, OctetString } from "@peculiar/asn1-schema";
+import { PrivateKeyInfo } from "@peculiar/asn1-pkcs8";
+import { AlgorithmIdentifier, SubjectPublicKeyInfo } from "@peculiar/asn1-x509";
 import { splitPemBlocks } from "./pemParser";
 
 export interface KeyInfo {
@@ -16,7 +19,52 @@ export interface KeyInfo {
     sha256: string;
   };
   encrypted?: boolean;
+  /** How a PQC private key is stored in its PKCS#8, e.g. "seed (32 bytes)". */
+  encoding?: string;
   note?: string;
+}
+
+interface PqcAlgorithm {
+  name: string;
+  family: "ML-DSA" | "ML-KEM" | "SLH-DSA";
+  /** ML-DSA/ML-KEM seed and expanded private key sizes (FIPS 204/203). */
+  seedBytes?: number;
+  expandedBytes?: number;
+  /** ML-KEM module rank k: the encapsulation key sits at offset 384k of the expanded key. */
+  rank?: number;
+  /** SLH-DSA security parameter n: the private key is SK.seed || SK.prf || PK.seed || PK.root. */
+  n?: number;
+}
+
+const PQC_ALGORITHMS: Record<string, PqcAlgorithm> = {
+  "2.16.840.1.101.3.4.3.17": { name: "ML-DSA-44", family: "ML-DSA", seedBytes: 32, expandedBytes: 2560 },
+  "2.16.840.1.101.3.4.3.18": { name: "ML-DSA-65", family: "ML-DSA", seedBytes: 32, expandedBytes: 4032 },
+  "2.16.840.1.101.3.4.3.19": { name: "ML-DSA-87", family: "ML-DSA", seedBytes: 32, expandedBytes: 4896 },
+  "2.16.840.1.101.3.4.4.1": { name: "ML-KEM-512", family: "ML-KEM", seedBytes: 64, expandedBytes: 1632, rank: 2 },
+  "2.16.840.1.101.3.4.4.2": { name: "ML-KEM-768", family: "ML-KEM", seedBytes: 64, expandedBytes: 2400, rank: 3 },
+  "2.16.840.1.101.3.4.4.3": { name: "ML-KEM-1024", family: "ML-KEM", seedBytes: 64, expandedBytes: 3168, rank: 4 },
+  "2.16.840.1.101.3.4.3.20": { name: "SLH-DSA-SHA2-128S", family: "SLH-DSA", n: 16 },
+  "2.16.840.1.101.3.4.3.21": { name: "SLH-DSA-SHA2-128F", family: "SLH-DSA", n: 16 },
+  "2.16.840.1.101.3.4.3.22": { name: "SLH-DSA-SHA2-192S", family: "SLH-DSA", n: 24 },
+  "2.16.840.1.101.3.4.3.23": { name: "SLH-DSA-SHA2-192F", family: "SLH-DSA", n: 24 },
+  "2.16.840.1.101.3.4.3.24": { name: "SLH-DSA-SHA2-256S", family: "SLH-DSA", n: 32 },
+  "2.16.840.1.101.3.4.3.25": { name: "SLH-DSA-SHA2-256F", family: "SLH-DSA", n: 32 },
+  "2.16.840.1.101.3.4.3.26": { name: "SLH-DSA-SHAKE-128S", family: "SLH-DSA", n: 16 },
+  "2.16.840.1.101.3.4.3.27": { name: "SLH-DSA-SHAKE-128F", family: "SLH-DSA", n: 16 },
+  "2.16.840.1.101.3.4.3.28": { name: "SLH-DSA-SHAKE-192S", family: "SLH-DSA", n: 24 },
+  "2.16.840.1.101.3.4.3.29": { name: "SLH-DSA-SHAKE-192F", family: "SLH-DSA", n: 24 },
+  "2.16.840.1.101.3.4.3.30": { name: "SLH-DSA-SHAKE-256S", family: "SLH-DSA", n: 32 },
+  "2.16.840.1.101.3.4.3.31": { name: "SLH-DSA-SHAKE-256F", family: "SLH-DSA", n: 32 },
+};
+
+interface PqcPrivateKey {
+  oid: string;
+  algorithm: PqcAlgorithm;
+  encoding: string;
+  seed?: Buffer;
+  expanded?: Buffer;
+  /** Raw private key octets (SLH-DSA, or an ML-DSA/ML-KEM key of unexpected shape). */
+  raw: Buffer;
 }
 
 export function isEncryptedPrivateKey(raw: Uint8Array): boolean {
@@ -46,8 +94,9 @@ export function parseKeyFile(raw: Uint8Array, filename: string): KeyInfo[] {
   }
   const isPrivate = /-----BEGIN (?:[A-Z ]+ )?PRIVATE KEY-----/.test(text);
   const isPublic = /-----BEGIN (?:[A-Z ]+ )?PUBLIC KEY-----/.test(text);
-  const key = isPrivate ? crypto.createPrivateKey(text) : isPublic ? crypto.createPublicKey(text) : parseDerKey(raw, filename);
-  return [keyInfoFromObject(key, format)];
+  if (isPrivate) return [privateKeyInfo(pemBody(text, "PRIVATE KEY"), format, () => crypto.createPrivateKey(text))];
+  if (isPublic) return [publicKeyInfo(pemBody(text, "PUBLIC KEY"), format, () => crypto.createPublicKey(text))];
+  return [parseDerKey(raw, filename)];
 }
 
 export function parseKeyPemBlocks(text: string): KeyInfo[] {
@@ -77,8 +126,9 @@ function keyInfoFromPemBlock(pem: string, tolerateErrors = false): KeyInfo {
   }
   const isPrivate = /-----BEGIN (?:[A-Z ]+ )?PRIVATE KEY-----/.test(pem);
   try {
-    const key = isPrivate ? crypto.createPrivateKey(pem) : crypto.createPublicKey(pem);
-    return keyInfoFromObject(key, "PEM");
+    return isPrivate
+      ? privateKeyInfo(pemBody(pem, "PRIVATE KEY"), "PEM", () => crypto.createPrivateKey(pem))
+      : publicKeyInfo(pemBody(pem, "PUBLIC KEY"), "PEM", () => crypto.createPublicKey(pem));
   } catch (error) {
     if (!tolerateErrors) throw error;
     return {
@@ -167,11 +217,147 @@ function looksLikeJwk(text: string): boolean {
   }
 }
 
-function parseDerKey(raw: Uint8Array, filename: string): crypto.KeyObject {
+function parseDerKey(raw: Uint8Array, filename: string): KeyInfo {
   const bytes = Buffer.from(raw);
+  const asPrivate = (): KeyInfo => privateKeyInfo(bytes, "DER", () => crypto.createPrivateKey({ key: bytes, format: "der", type: "pkcs8" }));
   if (/\.key$/i.test(filename)) {
-    try { return crypto.createPrivateKey({ key: bytes, format: "der", type: "pkcs8" }); } catch { /* try public */ }
+    try { return asPrivate(); } catch { /* try public */ }
   }
-  try { return crypto.createPublicKey({ key: bytes, format: "der", type: "spki" }); } catch { /* try private */ }
-  return crypto.createPrivateKey({ key: bytes, format: "der", type: "pkcs8" });
+  try { return publicKeyInfo(bytes, "DER", () => crypto.createPublicKey({ key: bytes, format: "der", type: "spki" })); } catch { /* try private */ }
+  return asPrivate();
+}
+
+function pemBody(text: string, label: string): Buffer | undefined {
+  const match = new RegExp(`-----BEGIN ${label}-----([A-Za-z0-9+/=\\s]+)-----END ${label}-----`).exec(text);
+  return match ? Buffer.from(match[1].replace(/\s+/g, ""), "base64") : undefined;
+}
+
+/**
+ * Loads a private key, and when the runtime cannot (VS Code's Electron uses BoringSSL, which only
+ * takes seed-only ML-DSA/ML-KEM and has no SLH-DSA) describes a PQC key from its PKCS#8 instead.
+ */
+function privateKeyInfo(pkcs8: Buffer | undefined, format: string, load: () => crypto.KeyObject): KeyInfo {
+  const pqc = pkcs8 ? readPqcPrivateKey(pkcs8) : undefined;
+  try {
+    return { ...keyInfoFromObject(load(), format), ...(pqc ? { encoding: pqc.encoding } : {}) };
+  } catch (error) {
+    if (!pqc) throw error;
+    return pqcPrivateKeyInfo(pqc, format, error);
+  }
+}
+
+function publicKeyInfo(spki: Buffer | undefined, format: string, load: () => crypto.KeyObject): KeyInfo {
+  try {
+    return keyInfoFromObject(load(), format);
+  } catch (error) {
+    const algorithm = spki ? readPqcPublicKey(spki) : undefined;
+    if (!algorithm || !spki) throw error;
+    return { kind: "public", algorithm: algorithm.name, display: algorithm.name, format, ...spkiDetails(spki) };
+  }
+}
+
+function readPqcPrivateKey(der: Buffer): PqcPrivateKey | undefined {
+  let info: PrivateKeyInfo;
+  try {
+    info = AsnParser.parse(der, PrivateKeyInfo);
+  } catch {
+    return undefined;
+  }
+  const oid = info.privateKeyAlgorithm.algorithm;
+  const algorithm = PQC_ALGORITHMS[oid];
+  if (!algorithm) return undefined;
+  const raw = Buffer.from(info.privateKey.buffer);
+  if (algorithm.family === "SLH-DSA") return { oid, algorithm, raw, encoding: `SK.seed + SK.prf + PK.seed + PK.root (${raw.length} bytes)` };
+
+  // ML-DSA-PrivateKey / ML-KEM-PrivateKey ::= CHOICE { seed [0] OCTET STRING, expandedKey OCTET STRING, both SEQUENCE { seed, expandedKey } }
+  const choice = readDer(raw);
+  if (choice?.tagClass === forge.asn1.Class.CONTEXT_SPECIFIC && choice.type === 0 && typeof choice.value === "string") {
+    const seed = Buffer.from(choice.value, "binary");
+    return { oid, algorithm, raw, seed, encoding: `seed (${seed.length} bytes)` };
+  }
+  const universal = choice?.tagClass === forge.asn1.Class.UNIVERSAL;
+  if (universal && choice?.type === forge.asn1.Type.OCTETSTRING && typeof choice.value === "string") {
+    const expanded = Buffer.from(choice.value, "binary");
+    return { oid, algorithm, raw, expanded, encoding: `expanded (${expanded.length} bytes)` };
+  }
+  const [seedNode, expandedNode] = universal && choice?.type === forge.asn1.Type.SEQUENCE && Array.isArray(choice.value) ? choice.value as forge.asn1.Asn1[] : [];
+  if (typeof seedNode?.value === "string" && typeof expandedNode?.value === "string") {
+    const seed = Buffer.from(seedNode.value, "binary");
+    const expanded = Buffer.from(expandedNode.value, "binary");
+    return { oid, algorithm, raw, seed, expanded, encoding: `seed + expanded (${seed.length} + ${expanded.length} bytes)` };
+  }
+  return { oid, algorithm, raw, encoding: `unrecognised (${raw.length} bytes)` };
+}
+
+function readDer(bytes: Buffer): forge.asn1.Asn1 | undefined {
+  try {
+    return forge.asn1.fromDer(forge.util.createBuffer(bytes.toString("binary")), true);
+  } catch {
+    return undefined;
+  }
+}
+
+function readPqcPublicKey(der: Buffer): PqcAlgorithm | undefined {
+  try {
+    return PQC_ALGORITHMS[AsnParser.parse(der, SubjectPublicKeyInfo).algorithm.algorithm];
+  } catch {
+    return undefined;
+  }
+}
+
+function pqcPrivateKeyInfo(key: PqcPrivateKey, format: string, error: unknown): KeyInfo {
+  const base = { kind: "private" as const, algorithm: key.algorithm.name, display: key.algorithm.name, format, encoding: key.encoding };
+  const reason = error instanceof Error ? error.message : String(error);
+  if (key.seed && key.expanded && key.seed.length === key.algorithm.seedBytes) {
+    try {
+      return { ...keyInfoFromObject(crypto.createPrivateKey({ key: seedOnlyPkcs8(key), format: "der", type: "pkcs8" }), format), ...base };
+    } catch { /* describe it below */ }
+  }
+  const publicKey = embeddedPublicKey(key);
+  return {
+    ...base,
+    ...(publicKey ? spkiDetails(spki(key.oid, publicKey)) : {}),
+    note: publicKey
+      ? `Read from the PKCS#8 structure because this runtime cannot load the key (${reason}).`
+      : `Public key and fingerprint unavailable: ${missingPublicKeyReason(key)} (${reason}).`,
+  };
+}
+
+/** The public key carried inside the private key, where the format has one. */
+function embeddedPublicKey(key: PqcPrivateKey): Buffer | undefined {
+  const { family, n, rank, expandedBytes } = key.algorithm;
+  if (family === "SLH-DSA" && key.raw.length === 4 * n!) return key.raw.subarray(2 * n!);
+  // ML-KEM dk = dk_pke (384k) || ek (384k + 32) || H(ek) || z
+  if (family === "ML-KEM" && key.expanded && key.expanded.length === expandedBytes) return key.expanded.subarray(384 * rank!, 768 * rank! + 32);
+  return undefined;
+}
+
+function missingPublicKeyReason(key: PqcPrivateKey): string {
+  if (key.algorithm.family === "SLH-DSA") return `the key is ${key.raw.length} bytes instead of ${4 * key.algorithm.n!}`;
+  if (key.expanded && !key.seed) return "this runtime derives the public key only from the seed";
+  return key.seed ? "this runtime cannot expand the seed" : "the private key encoding is not recognised";
+}
+
+function seedOnlyPkcs8(key: PqcPrivateKey): Buffer {
+  const seed = forge.asn1.toDer(forge.asn1.create(forge.asn1.Class.CONTEXT_SPECIFIC, 0, false, key.seed!.toString("binary"))).getBytes();
+  return Buffer.from(AsnSerializer.serialize(new PrivateKeyInfo({
+    version: 0,
+    privateKeyAlgorithm: new AlgorithmIdentifier({ algorithm: key.oid }),
+    privateKey: new OctetString(Buffer.from(seed, "binary")),
+  })));
+}
+
+function spki(oid: string, publicKey: Buffer): Buffer {
+  return Buffer.from(AsnSerializer.serialize(new SubjectPublicKeyInfo({
+    algorithm: new AlgorithmIdentifier({ algorithm: oid }),
+    subjectPublicKey: new Uint8Array(publicKey).buffer,
+  })));
+}
+
+function spkiDetails(der: Buffer): Pick<KeyInfo, "publicKeyPem" | "spkiFingerprints"> {
+  const body = der.toString("base64").match(/.{1,64}/g)!.join("\n");
+  return {
+    publicKeyPem: `-----BEGIN PUBLIC KEY-----\n${body}\n-----END PUBLIC KEY-----\n`,
+    spkiFingerprints: { sha1: fingerprint(der, "sha1"), sha256: fingerprint(der, "sha256") },
+  };
 }
