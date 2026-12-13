@@ -1,12 +1,13 @@
 # CertView: X.509 Certificate Inspector
 
+[![GitHub stars](https://img.shields.io/github/stars/JuanTorchia/certificate-viewer-open-vscode?style=social)](https://github.com/JuanTorchia/certificate-viewer-open-vscode)
 [![CI](https://github.com/JuanTorchia/certificate-viewer-open-vscode/actions/workflows/publish.yml/badge.svg)](https://github.com/JuanTorchia/certificate-viewer-open-vscode/actions/workflows/publish.yml)
 [![Marketplace](https://img.shields.io/visual-studio-marketplace/v/gmm.certview?label=VS%20Code%20Marketplace)](https://marketplace.visualstudio.com/items?itemName=gmm.certview)
 [![Installs](https://img.shields.io/visual-studio-marketplace/i/gmm.certview)](https://marketplace.visualstudio.com/items?itemName=gmm.certview)
 [![Open VSX](https://img.shields.io/open-vsx/v/gmm/certview?label=Open%20VSX)](https://open-vsx.org/extension/gmm/certview)
 [![Open VSX downloads](https://img.shields.io/open-vsx/dt/gmm/certview?label=Open%20VSX%20downloads)](https://open-vsx.org/extension/gmm/certview)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Offline](https://img.shields.io/badge/offline-no%20telemetry-brightgreen)](#requirements)
+[![Offline, no telemetry](https://img.shields.io/badge/offline-no%20telemetry-brightgreen)](#requirements)
 
 **Inspect certificates without leaving VS Code.**
 CertView helps you quickly answer who issued a certificate, when it expires, which names it covers, whether a chain is ordered as expected, and what fingerprints you need to copy for reviews or incidents.
@@ -27,6 +28,8 @@ Think of it as `openssl x509 -text -noout`, `openssl req -text` and `openssl crl
 Or search for **CertView** in the Extensions view, then open any supported certificate file.
 
 Local files are inspected offline, CertView does not include telemetry, and it never uploads certificate or key material. Network access is limited to TLS handshakes you start or explicitly enable; no application data is sent.
+
+Open source on GitHub. If it helps you, a [star](https://github.com/JuanTorchia/certificate-viewer-open-vscode) helps others find it.
 
 Built and maintained by [Juan Torchia](https://github.com/JuanTorchia) as part of [GMM Software Solutions](https://gmmhub.net/?utm_source=extension-readme&utm_medium=listing&utm_campaign=listing-links-202611&utm_content=certview-vscode-product). See the [CertView product page](https://gmmhub.net/products/certview-vscode?utm_source=extension-readme&utm_medium=listing&utm_campaign=listing-links-202611&utm_content=certview-vscode-product) for architecture, support boundaries, source, and release links.
 
@@ -355,7 +358,7 @@ CertView is open to focused contributions in parsing, diagnostics, webview UX, t
 | `certview.remoteHosts.scanOnStartup` | `false` | Scan certview-hosts.yaml when VS Code starts. |
 | `certview.remoteHosts.parallelLimit` | `4` | Maximum number of remote TLS handshakes CertView runs in parallel. |
 | `certview.remoteHosts.timeoutSeconds` | `10` | Timeout in seconds for each remote TLS handshake. |
-| `certview.ratingPrompt.enabled` | `true` | Occasionally ask for a Marketplace rating after regular use. |
+| `certview.ratingPrompt.enabled` | `true` | Occasionally ask for a rating or a GitHub star after regular use. |
 <!-- certview-settings:end -->
 
 This table is generated from `package.json` by `pnpm docs:settings`; CI checks it with `pnpm docs:settings:check`.
@@ -421,9 +424,13 @@ and are never logged. Remembering a viewer password in VS Code SecretStorage is
 still separate and opt-in. JCEKS remains read-only; secret-key entries are never
 exported or converted.
 
-**Rate / report issues** — if CertView helps you, [leave a review on the Marketplace](https://marketplace.visualstudio.com/items?itemName=gmm.certview&ssr=false#review-details); bugs and gaps go to [GitHub issues](https://github.com/JuanTorchia/certificate-viewer-open-vscode/issues).
+**Rate / star / report issues** — if CertView helps you, [leave a review on the Marketplace](https://marketplace.visualstudio.com/items?itemName=gmm.certview&ssr=false#review-details) or [Open VSX](https://open-vsx.org/extension/gmm/certview/reviews), or [star it on GitHub](https://github.com/JuanTorchia/certificate-viewer-open-vscode); bugs and gaps go to [GitHub issues](https://github.com/JuanTorchia/certificate-viewer-open-vscode/issues). The **CertView: Star on GitHub / Report an Issue** command opens these pages from the Command Palette.
 
 ## Release Notes
+
+### 0.16.0
+
+- The occasional rating prompt adds a **Star on GitHub** action and now also appears in VSCodium, Cursor, Windsurf and other VS Code-based editors, where **Rate** opens Open VSX reviews. New command: **CertView: Star on GitHub / Report an Issue**.
 
 ### 0.15.1
 
