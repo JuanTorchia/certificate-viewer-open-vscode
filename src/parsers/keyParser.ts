@@ -239,7 +239,8 @@ function pemBody(text: string, label: string): Buffer | undefined {
 function privateKeyInfo(pkcs8: Buffer | undefined, format: string, load: () => crypto.KeyObject): KeyInfo {
   const pqc = pkcs8 ? readPqcPrivateKey(pkcs8) : undefined;
   try {
-    return { ...keyInfoFromObject(load(), format), ...(pqc ? { encoding: pqc.encoding } : {}) };
+    const info = keyInfoFromObject(load(), format);
+    return pqc ? { ...info, ...pqcName(info, pqc.algorithm), encoding: pqc.encoding } : info;
   } catch (error) {
     if (!pqc) throw error;
     return pqcPrivateKeyInfo(pqc, format, error);
@@ -247,13 +248,19 @@ function privateKeyInfo(pkcs8: Buffer | undefined, format: string, load: () => c
 }
 
 function publicKeyInfo(spki: Buffer | undefined, format: string, load: () => crypto.KeyObject): KeyInfo {
+  const algorithm = spki ? readPqcPublicKey(spki) : undefined;
   try {
-    return keyInfoFromObject(load(), format);
+    const info = keyInfoFromObject(load(), format);
+    return algorithm ? { ...info, ...pqcName(info, algorithm) } : info;
   } catch (error) {
-    const algorithm = spki ? readPqcPublicKey(spki) : undefined;
     if (!algorithm || !spki) throw error;
     return { kind: "public", algorithm: algorithm.name, display: algorithm.name, format, ...spkiDetails(spki) };
   }
+}
+
+/** Node 22 with OpenSSL 3.5 loads PQC keys but cannot name them (asymmetricKeyType is undefined). */
+function pqcName(info: KeyInfo, algorithm: PqcAlgorithm): Partial<KeyInfo> {
+  return info.algorithm === "UNKNOWN" ? { algorithm: algorithm.name, display: algorithm.name } : {};
 }
 
 function readPqcPrivateKey(der: Buffer): PqcPrivateKey | undefined {
