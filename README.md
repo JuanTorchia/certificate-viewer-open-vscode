@@ -128,7 +128,7 @@ and `catalog/cert-manager/`.
 - PEM bodies without the `BEGIN`/`END` lines, and base64 or base64url DER on one or several lines
 - Base64 of PEM text, as in the `tls.crt` and `ca.crt` values of a Kubernetes `Secret`
 
-Only base64 that decodes to a well-formed DER X.509 certificate counts, so random base64 is never shown as a certificate. Private keys are never decoded: in a selected Secret, `tls.key` is skipped. The certificates open as a read-only in-memory document; nothing is written to disk. Input is capped at 5 MB and 100 certificates.
+Only base64 that decodes to a well-formed DER X.509 certificate counts, so random base64 is never shown as a certificate. Private keys are never decoded: in a selected Secret, `tls.key` is skipped. The certificates open as a read-only in-memory document; nothing is written to disk. Input is capped at 5 MB and 1,000 certificates.
 
 ![Certificate details view](https://raw.githubusercontent.com/JuanTorchia/certificate-viewer-open-vscode/main/images/preview-cert-details.png)
 
@@ -401,6 +401,8 @@ Confirm VS Code 1.85+, record the CertView version and OS, and reproduce with a 
 - CRL parsing extracts issuer, thisUpdate, nextUpdate, revoked-entry count, signature algorithm, selected CRL extensions, and CRL fingerprints.
 - Mixed PEM files that contain both certificate and key blocks are shown as a bundle instead of dropping key blocks.
 - Public and private key views include SHA-1 and SHA-256 fingerprints over the DER-encoded SubjectPublicKeyInfo.
+- Certificates whose key BoringSSL cannot decode (brainpool, Ed448, RSA-PSS, SLH-DSA) are read from their DER, so they open inside VS Code with the same fields, key details and fingerprints as on Node.js. A certificate in a bundle that cannot be read at all is listed above the others instead of failing the whole file.
+- PEM files are read up to 1,000 blocks, enough for system trust bundles such as `/etc/ssl/certs/ca-certificates.crt` and curl's `cacert.pem`. `BEGIN TRUSTED CERTIFICATE` (OpenSSL trust settings, RHEL's `ca-bundle.trust.crt`) and `BEGIN X509 CERTIFICATE` blocks open as certificates.
 - Newer algorithms such as ML-DSA depend on the VS Code extension host's Node.js and crypto library. VS Code's Electron uses BoringSSL, which loads only seed-only ML-DSA/ML-KEM private keys and has no SLH-DSA; CertView then reads the key's PKCS#8 itself and shows the algorithm and private key encoding (seed, expanded or both), retries with the seed, and takes the public key from SLH-DSA and expanded ML-KEM keys. Only an expanded-only ML-DSA key lacks a fingerprint there.
 - Algorithm support is runtime-dependent. CertView displays algorithms that Node.js can parse from X.509 SubjectPublicKeyInfo, PKCS#8, SPKI, or JWK inputs. RSA, RSA-PSS, EC, Ed25519, Ed448, ML-DSA, ML-KEM and SLH-DSA keys are covered by tests, and the unit suite also runs inside VS Code's Electron runtime in CI.
 - The key viewer and bundle review detect encrypted private-key files without decrypting or prompting. The explicitly invoked keystore manager prompts only for the keystore/entry operations the user selected.
@@ -427,6 +429,10 @@ exported or converted.
 **Rate / star / report issues** — if CertView helps you, [leave a review on the Marketplace](https://marketplace.visualstudio.com/items?itemName=gmm.certview&ssr=false#review-details) or [Open VSX](https://open-vsx.org/extension/gmm/certview/reviews), or [star it on GitHub](https://github.com/JuanTorchia/certificate-viewer-open-vscode); bugs and gaps go to [GitHub issues](https://github.com/JuanTorchia/certificate-viewer-open-vscode/issues). The **CertView: Star on GitHub / Report an Issue** command opens these pages from the Command Palette.
 
 ## Release Notes
+
+### 0.16.1
+
+- Brainpool, Ed448, RSA-PSS and SLH-DSA certificates open inside VS Code instead of "Failed to parse", and one unreadable certificate no longer hides the rest of the file. System trust bundles with more than 100 certificates and `TRUSTED CERTIFICATE` PEM blocks open. Names with accents or other non-ASCII characters are no longer garbled, every common name is shown, and negative serial numbers are formatted and flagged.
 
 ### 0.16.0
 

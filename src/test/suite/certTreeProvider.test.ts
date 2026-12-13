@@ -13,6 +13,9 @@ const CERT_FIXTURES = {
   "self-signed.der": path.join(FIXTURES, "self-signed.der"),
   "bundle.p7b": path.join(FIXTURES, "bundle.p7b"),
   "test.crl": path.join(FIXTURES, "test.crl"),
+  "mixed-algorithms.pem": path.join(FIXTURES, "interop", "mixed-algorithms.pem"),
+  "trusted-certificate.pem": path.join(FIXTURES, "interop", "trusted-certificate.pem"),
+  "netlock-arany-class-gold.pem": path.join(FIXTURES, "interop", "netlock-arany-class-gold.pem"),
 } as const;
 const uri = (f: keyof typeof CERT_FIXTURES): vscode.Uri => vscode.Uri.file(CERT_FIXTURES[f]);
 const MISSING_CERT = path.join(FIXTURES, "missing.pem");
@@ -103,6 +106,24 @@ suite("CertTreeProvider — getCertsFromFile", () => {
     const children = await provider.getChildren(fileItem);
     assert.strictEqual(children.length, 2);
     assert.ok(children.every(c => c.itemType === "cert"));
+  });
+
+  // These run in the extension host, on VS Code's Electron and BoringSSL.
+  test("mixed-algorithms.pem — Ed25519, brainpool, RSA-PSS and Ed448 all load", async () => {
+    const children = await provider.getChildren(await getFileItem("mixed-algorithms.pem"));
+    assert.deepStrictEqual(children.map(c => [c.itemType, c.label?.toString()]), [
+      ["cert", "[1] ed25519.example"], ["cert", "[2] brainpool.example"], ["cert", "[3] rsa-pss.example"], ["cert", "[4] ed448.example"],
+    ]);
+  });
+
+  test("trusted-certificate.pem — TRUSTED CERTIFICATE loads", async () => {
+    const children = await provider.getChildren(await getFileItem("trusted-certificate.pem"));
+    assert.deepStrictEqual(children.map(c => [c.itemType, c.label?.toString()]), [["cert", "brainpool.example"]]);
+  });
+
+  test("netlock-arany-class-gold.pem — UTF-8 subject is decoded", async () => {
+    const children = await provider.getChildren(await getFileItem("netlock-arany-class-gold.pem"));
+    assert.strictEqual(children[0].label?.toString(), "NetLock Arany (Class Gold) Főtanúsítvány");
   });
 
   test("expired.pem — returns cert item (expired)", async () => {

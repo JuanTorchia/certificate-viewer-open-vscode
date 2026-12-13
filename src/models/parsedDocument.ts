@@ -17,6 +17,8 @@ export interface KeystoreSummary {
 export interface CertificateDocument {
   type: "certificates";
   items: CertificateInfo[];
+  /** Certificates in the file that could not be parsed and are not shown. */
+  unreadable?: string[];
   keystore?: KeystoreSummary;
 }
 
@@ -56,6 +58,7 @@ export interface BundleDocument {
   type: "bundle";
   certificates: CertificateInfo[];
   keys: KeyInfo[];
+  unreadable?: string[];
 }
 
 export type ParsedDocument =

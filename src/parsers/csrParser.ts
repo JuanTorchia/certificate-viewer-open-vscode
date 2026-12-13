@@ -3,6 +3,7 @@ import * as forge from "node-forge";
 import { CertificateSubject } from "../models/certificate";
 import { splitPemBlocks, base64ToDer } from "./pemParser";
 import { signatureAlgorithmName } from "./certParser";
+import { subjectFromAttributes } from "./x509Names";
 
 export interface CsrInfo {
   pem: string;
@@ -101,27 +102,7 @@ function extractForgePublicKey(csr: forge.pki.CertificateSigningRequest | undefi
 
 function extractForgeSubject(csr: forge.pki.CertificateSigningRequest | undefined): CertificateSubject | undefined {
   if (!csr?.subject.attributes.length) return undefined;
-  const subject: CertificateSubject = {};
-  for (const attr of csr.subject.attributes) {
-    const value = String(attr.value);
-    switch (attr.type ?? attr.name) {
-      case "2.5.4.3": subject.commonName = value; break;
-      case "commonName": subject.commonName = value; break;
-      case "2.5.4.10": (subject.organization ??= []).push(value); break;
-      case "organizationName": (subject.organization ??= []).push(value); break;
-      case "2.5.4.11": (subject.organizationalUnit ??= []).push(value); break;
-      case "organizationalUnitName": (subject.organizationalUnit ??= []).push(value); break;
-      case "2.5.4.6": (subject.country ??= []).push(value); break;
-      case "countryName": (subject.country ??= []).push(value); break;
-      case "2.5.4.8": (subject.state ??= []).push(value); break;
-      case "stateOrProvinceName": (subject.state ??= []).push(value); break;
-      case "2.5.4.7": (subject.locality ??= []).push(value); break;
-      case "localityName": (subject.locality ??= []).push(value); break;
-      case "1.2.840.113549.1.9.1": (subject.emailAddress ??= []).push(value); break;
-      case "emailAddress": (subject.emailAddress ??= []).push(value); break;
-    }
-  }
-  return subject;
+  return subjectFromAttributes(csr.subject.attributes);
 }
 
 function tryParseForgeCsr(pem: string): forge.pki.CertificateSigningRequest | undefined {

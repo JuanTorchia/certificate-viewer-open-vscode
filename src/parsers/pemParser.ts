@@ -98,6 +98,31 @@ export function locatePemBlocks(pemContent: string): LocatedPemBlock[] {
   return blocks;
 }
 
+const CERTIFICATE_PEM_TYPES = new Set(["CERTIFICATE", "X509 CERTIFICATE", "TRUSTED CERTIFICATE"]);
+
+/**
+ * Certificate blocks, as CERTIFICATE. OpenSSL's TRUSTED CERTIFICATE (`openssl x509 -addtrust`,
+ * RHEL's ca-bundle.trust.crt) appends its trust settings after the certificate: keep the certificate.
+ */
+export function certificatePemBlocks<T extends PemBlock>(blocks: T[]): T[] {
+  return blocks.filter(block => CERTIFICATE_PEM_TYPES.has(block.type)).map(block => {
+    if (block.type === "CERTIFICATE") return block;
+    const der = firstDerElement(Buffer.from(block.base64, "base64"));
+    const pem = derToPem(der);
+    return { ...block, type: "CERTIFICATE", base64: der.toString("base64"), pem };
+  });
+}
+
+function firstDerElement(der: Buffer): Buffer {
+  if (der.length < 2) return der;
+  const lengthByte = der[1];
+  if (lengthByte < 0x80) return der.subarray(0, 2 + lengthByte);
+  const lengthBytes = lengthByte & 0x7f;
+  if (lengthBytes === 0 || lengthBytes > 4 || der.length < 2 + lengthBytes) return der;
+  const length = der.subarray(2, 2 + lengthBytes).reduce((total, byte) => total * 256 + byte, 0);
+  return der.subarray(0, Math.min(der.length, 2 + lengthBytes + length));
+}
+
 /**
  * Returns true if the content contains a PEM BEGIN boundary on its own line.
  * RFC 7468 §2 allows explanatory text (e.g. `openssl x509 -text` output or
@@ -116,10 +141,9 @@ export function isDerBuffer(buffer: Uint8Array): boolean {
 }
 
 /** Converts DER bytes to a PEM CERTIFICATE string. */
-export function derToPem(derBytes: Uint8Array): string {
+export function derToPem(derBytes: Uint8Array, tag = "CERTIFICATE"): string {
   const base64 = Buffer.from(derBytes).toString("base64");
   const lines = base64.match(/.{1,64}/g) ?? [];
-  const tag = "CERTIFICATE";
   return `${PEM_SEP}BEGIN ${tag}${PEM_SEP}\n${lines.join("\n")}\n${PEM_SEP}END ${tag}${PEM_SEP}`;
 }
 
@@ -152,7 +176,7 @@ export function detectFormat(
   return type;
 }
 
-const VIEWABLE_PEM_HEADER_RE = /^-----BEGIN (?:TRUSTED CERTIFICATE|CERTIFICATE|PKCS7|CERTIFICATE REQUEST|NEW CERTIFICATE REQUEST|X509 CRL)-----\s*$/;
+const VIEWABLE_PEM_HEADER_RE = /^-----BEGIN (?:TRUSTED CERTIFICATE|X509 CERTIFICATE|CERTIFICATE|PKCS7|CERTIFICATE REQUEST|NEW CERTIFICATE REQUEST|X509 CRL)-----\s*$/;
 export const CONTENT_SNIFF_CHARS = 64 * 1024;
 
 /**

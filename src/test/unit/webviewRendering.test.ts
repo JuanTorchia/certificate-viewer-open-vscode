@@ -287,6 +287,24 @@ suite("webview rendering safety", () => {
     assert.ok(html.includes('class="banner bundle-review info"'), html);
     assert.ok(!html.includes("reorderChain"), html);
   });
+
+  test("lists the certificates that could not be read as text", () => {
+    const run = runWebview({
+      ...(certificateTabsPayload() as Record<string, unknown>),
+      unreadable: ["Certificate #2: bad <img src=x onerror=alert('unreadable')>"],
+    });
+    const html = run.elements.get("unreadable")!.innerHTML;
+
+    assertNoRawHostileMarkup(html);
+    assert.ok(html.includes('class="banner unreadable err"'), html);
+    assert.ok(html.includes("1 certificate in this file could not be read and is not shown"), html);
+    assert.ok(html.includes("Certificate #2: bad &lt;img src=x onerror=alert('unreadable')&gt;"), html);
+  });
+
+  test("renders no unreadable banner when every certificate was read", () => {
+    const run = runWebview(certificateTabsPayload());
+    assert.strictEqual(run.elements.get("unreadable")?.innerHTML ?? "", "");
+  });
 });
 
 function renderWebview(payload: unknown): string {

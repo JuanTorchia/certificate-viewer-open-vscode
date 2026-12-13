@@ -2,7 +2,7 @@ import * as crypto from "crypto";
 import { CertificateExtension, CertificateFinding, CertificateInfo, CertificateSubject } from "../models/certificate";
 
 export interface CertificateLintInput {
-  x509: crypto.X509Certificate;
+  x509: Pick<crypto.X509Certificate, "serialNumber" | "validFrom" | "validTo" | "subjectAltName" | "ca">;
   subject: CertificateSubject;
   keyUsage: string[];
   extendedKeyUsage: string[];
@@ -16,7 +16,9 @@ export interface CertificateLintInput {
 export function validateCertificate(input: CertificateLintInput): CertificateFinding[] {
   const findings: CertificateFinding[] = [];
   const now = Date.now();
-  const serialBytes = Buffer.from(input.x509.serialNumber.length % 2 ? `0${input.x509.serialNumber}` : input.x509.serialNumber, "hex");
+  const negativeSerial = input.x509.serialNumber.startsWith("-");
+  const serialHex = input.x509.serialNumber.replace(/^-/, "");
+  const serialBytes = Buffer.from(serialHex.length % 2 ? `0${serialHex}` : serialHex, "hex");
   const subjectEmpty = Object.values(input.subject).every(value => value === undefined || (Array.isArray(value) && value.length === 0));
   const sanExtension = extensionByOid(input.extensions, "2.5.29.17");
   const basicConstraintsExtension = extensionByOid(input.extensions, "2.5.29.19");
@@ -26,6 +28,7 @@ export function validateCertificate(input: CertificateLintInput): CertificateFin
   const freshestCrlExtension = extensionByOid(input.extensions, "2.5.29.46");
 
   if (!input.x509.serialNumber || serialBytes.length === 0) findings.push({ severity: "error", message: "Certificate serial number is empty.", rfc: "RFC 5280 §4.1.2.2" });
+  if (negativeSerial) findings.push({ severity: "error", message: "Certificate serial number is negative; it must be a positive integer.", rfc: "RFC 5280 §4.1.2.2" });
   if (serialBytes.length > 20) findings.push({ severity: "warning", message: `Certificate serial number is ${serialBytes.length} octets; conforming CAs must not use serial numbers longer than 20 octets.`, rfc: "RFC 5280 §4.1.2.2" });
   if (new Date(input.x509.validTo).getTime() < now) findings.push({ severity: "error", message: "Certificate is expired.", rfc: "RFC 5280 §4.1.2.5" });
   if (new Date(input.x509.validFrom).getTime() > now) findings.push({ severity: "error", message: "Certificate is not yet valid.", rfc: "RFC 5280 §4.1.2.5" });
@@ -79,7 +82,7 @@ export function addChainFindings(certs: CertificateInfo[]): void {
   }
 }
 
-export function safeCA(x509: crypto.X509Certificate): boolean {
+export function safeCA(x509: Pick<crypto.X509Certificate, "ca">): boolean {
   try { return x509.ca; } catch { return false; }
 }
 
