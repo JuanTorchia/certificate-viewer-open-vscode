@@ -1,7 +1,7 @@
 import * as crypto from "crypto";
 import * as path from "path";
 import type * as vscode from "vscode";
-import { FetchedChain, fetchCertificateChain, HostTarget, parseHostTarget } from "../tools/hostChain";
+import { FetchedChain, fetchCertificateChain, HostTarget, parseHostTarget, toAsciiHost } from "../tools/hostChain";
 import { certificatePublicKey } from "../parsers/certParser";
 
 let vscodeRuntime: typeof vscode;
@@ -50,7 +50,7 @@ export function parseRemoteHostsManifest(text: string): RemoteHostsManifest {
       try {
         const target = parseHostTarget(targetText);
         const sni = current.get("sni")?.trim() || undefined;
-        if (sni && (!isDnsName(sni) || sni.includes(":"))) problems.push({ line: currentLine, message: "sni must be a DNS name without a port." });
+        if (sni && (!isDnsName(toAsciiHost(sni)) || sni.includes(":"))) problems.push({ line: currentLine, message: "sni must be a DNS name without a port." });
         else entries.push({ ...target, sni, label: current.get("label")?.trim() || undefined, line: currentLine });
       } catch (error) {
         problems.push({ line: currentLine, message: error instanceof Error ? error.message : String(error) });

@@ -37,6 +37,15 @@ export function keyFixtures(): KeyFixtures {
   return cached;
 }
 
+/** Self-signed server certificate for one DNS name, usable as its own trust anchor. */
+export function selfSignedServer(dnsName: string): { cert: string; key: string } {
+  const key = rsaKey();
+  return {
+    cert: certificate(dnsName, dnsName, key, key, false, "04"),
+    key: key.export({ type: "pkcs8", format: "pem" }).toString(),
+  };
+}
+
 function rsaKey(): crypto.KeyObject {
   return crypto.generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey;
 }

@@ -1,10 +1,12 @@
 import * as net from "net";
 import * as tls from "tls";
+import { domainToASCII, domainToUnicode } from "url";
 
 export const DEFAULT_TLS_PORT = 443;
 export const DEFAULT_FETCH_TIMEOUT_MS = 10_000;
 
 export interface HostTarget {
+  /** As shown to the user: internationalized names stay in Unicode and are converted when connecting. */
   host: string;
   port: number;
 }
@@ -32,6 +34,16 @@ export interface FetchedChain {
   cipher?: string;
 }
 
+const NON_ASCII = /[^\0-\x7f]/;
+
+/** Punycode form of an internationalized name, as DNS, SNI and certificate SANs carry it; ASCII input is returned as is. */
+export function toAsciiHost(name: string): string {
+  if (!NON_ASCII.test(name)) return name;
+  const ascii = domainToASCII(name);
+  if (!ascii) throw new Error(`"${name}" is not a valid host name.`);
+  return ascii;
+}
+
 /** Parses "host", "host:port", "[v6]:port" or a URL; the port defaults to 443. */
 export function parseHostTarget(input: string): HostTarget {
   let text = input.trim();
@@ -39,11 +51,16 @@ export function parseHostTarget(input: string): HostTarget {
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(text)) {
     const url = new URL(text);
     text = url.host;
+    if (NON_ASCII.test(input) && !text.startsWith("[")) {
+      // URL rewrites the host as punycode, or percent-encodes it for schemes such as tls://.
+      text = domainToUnicode(decodeURIComponent(url.hostname)) + (url.port && `:${url.port}`);
+    }
   }
   const match = net.isIPv6(text) ? [text, text] : /^\[([^\]]+)\](?::(\d+))?$/.exec(text) ?? /^([^:/\s[\]]+)(?::(\d+))?$/.exec(text);
   if (!match) throw new Error(`"${input.trim()}" is not a host[:port].`);
   const port = match[2] === undefined ? DEFAULT_TLS_PORT : Number(match[2]);
   if (port < 1 || port > 65535) throw new Error("The port must be between 1 and 65535.");
+  toAsciiHost(match[1]);
   return { host: match[1], port };
 }
 
@@ -57,6 +74,8 @@ export function fetchCertificateChain(options: FetchChainOptions): Promise<Fetch
   const target = `${net.isIPv6(host) ? `[${host}]` : host}:${port}`;
 
   return new Promise((resolve, reject) => {
+    const asciiHost = toAsciiHost(host);
+    const asciiName = toAsciiHost(checkedName);
     let settled = false;
     const finish = (error: Error | undefined, result?: FetchedChain): void => {
       if (settled) return;
@@ -70,9 +89,9 @@ export function fetchCertificateChain(options: FetchChainOptions): Promise<Fetch
     const onAbort = (): void => finish(new Error(`Cancelled the connection to ${target}.`));
 
     const socket = tls.connect({
-      host,
+      host: asciiHost,
       port,
-      servername: net.isIP(checkedName) ? undefined : checkedName,
+      servername: net.isIP(asciiName) ? undefined : asciiName,
       // Inspection only: no application data is sent or read, and socket.authorized is reported to the user.
       rejectUnauthorized: false,
       ca: options.ca,
@@ -89,14 +108,14 @@ export function fetchCertificateChain(options: FetchChainOptions): Promise<Fetch
         finish(new Error(`${target} completed the TLS handshake without sending a certificate.`));
         return;
       }
-      const identityError = tls.checkServerIdentity(checkedName, leaf);
+      const identityError = tls.checkServerIdentity(asciiName, leaf);
       finish(undefined, {
         ders: peerChain(leaf),
         checkedName,
         trusted: socket.authorized,
         trustError: socket.authorized ? undefined : String(socket.authorizationError ?? "unknown error"),
         hostnameMatch: !identityError,
-        hostnameError: identityError?.message,
+        hostnameError: identityError?.message.replace(asciiName, () => checkedName),
         protocol: socket.getProtocol() ?? undefined,
         cipher: socket.getCipher()?.name,
       });
