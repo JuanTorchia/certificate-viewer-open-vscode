@@ -430,6 +430,10 @@ exported or converted.
 
 ## Release Notes
 
+### 0.16.2
+
+- Fetching a chain and the Remote Hosts Radar work with internationalized domain names such as `bücher.de`. The SC-081 lifetime check counts both ends of the validity period, as the Baseline Requirements do, so a certificate one second over the limit is reported.
+
 ### 0.16.1
 
 - Brainpool, Ed448, RSA-PSS and SLH-DSA certificates open inside VS Code instead of "Failed to parse", and one unreadable certificate no longer hides the rest of the file. System trust bundles with more than 100 certificates and `TRUSTED CERTIFICATE` PEM blocks open. Names with accents or other non-ASCII characters are no longer garbled, every common name is shown, and negative serial numbers are formatted and flagged.
