@@ -77,7 +77,7 @@ suite("Certificate Radar rules", function () {
         ...base,
         isCA: false,
         isSelfSigned: false,
-        validity: { notBefore, notAfter: new Date(notBefore.getTime() + days * DAY) },
+        validity: { notBefore, notAfter: new Date(notBefore.getTime() + days * DAY - 1000) },
         subjectAltNames: [{ type: "dns", value: "public.example.test" }],
         extendedKeyUsage: ["serverAuth"],
         extensions: [...base.extensions, { oid: "1.3.6.1.4.1.11129.2.4.2", name: "SCT", critical: false, value: "present" }],
