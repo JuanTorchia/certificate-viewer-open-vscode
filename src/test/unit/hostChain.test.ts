@@ -1,9 +1,10 @@
 import * as assert from "assert";
 import * as crypto from "crypto";
+import dns from "dns";
 import * as net from "net";
 import * as tls from "tls";
 import { fetchCertificateChain, parseHostTarget } from "../../tools/hostChain";
-import { keyFixtures } from "../bundleKeyFixtures";
+import { keyFixtures, selfSignedServer } from "../bundleKeyFixtures";
 
 async function listen(server: net.Server): Promise<number> {
   await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
@@ -26,6 +27,18 @@ suite("Fetch certificate chain — host input", () => {
     assert.throws(() => parseHostTarget("example.com:0"), /between 1 and 65535/);
     assert.throws(() => parseHostTarget("example.com:70000"), /between 1 and 65535/);
     assert.throws(() => parseHostTarget("example.com/path"), /not a host\[:port\]/);
+  });
+
+  test("keeps the Unicode name of internationalized hosts", () => {
+    assert.deepStrictEqual(parseHostTarget("bücher.de:8443"), { host: "bücher.de", port: 8443 });
+    assert.deepStrictEqual(parseHostTarget("https://münchen.de/straße"), { host: "münchen.de", port: 443 });
+    assert.deepStrictEqual(parseHostTarget("tls://bücher.de:8443"), { host: "bücher.de", port: 8443 });
+    assert.deepStrictEqual(parseHostTarget("https://[::1]/straße"), { host: "::1", port: 443 });
+    assert.deepStrictEqual(parseHostTarget("xn--bcher-kva.de"), { host: "xn--bcher-kva.de", port: 443 });
+  });
+
+  test("rejects internationalized names without a punycode form", () => {
+    assert.throws(() => parseHostTarget("bü%cher.de"), /not a valid host name/);
   });
 });
 
@@ -68,6 +81,59 @@ suite("Fetch certificate chain — local TLS server", function () {
   });
 });
 
+suite("Fetch certificate chain — internationalized names", function () {
+  this.timeout(20000);
+  const { cert, key } = selfSignedServer("xn--bcher-kva.localhost");
+  let server: tls.Server;
+  let port: number;
+  let sentNames: string[];
+
+  suiteSetup(async () => {
+    server = tls.createServer({ key, cert, SNICallback: (name, done) => { sentNames.push(name); done(null); } }, socket => socket.end());
+    port = await listen(server);
+  });
+
+  setup(() => { sentNames = []; });
+
+  suiteTeardown(() => server.close());
+
+  test("sends and checks a Unicode SNI name as punycode, and reports it in Unicode", async () => {
+    const result = await fetchCertificateChain({ host: "127.0.0.1", port, servername: "bücher.localhost", ca: [cert] });
+    assert.deepStrictEqual(sentNames, ["xn--bcher-kva.localhost"]);
+    assert.strictEqual(result.hostnameMatch, true, result.hostnameError);
+    assert.strictEqual(result.checkedName, "bücher.localhost");
+  });
+
+  test("names the Unicode host in a real mismatch", async () => {
+    const result = await fetchCertificateChain({ host: "127.0.0.1", port, servername: "münchen.localhost", ca: [cert] });
+    assert.strictEqual(result.hostnameMatch, false);
+    assert.match(result.hostnameError ?? "", /münchen\.localhost.*xn--bcher-kva\.localhost/);
+  });
+
+  test("resolves a Unicode host as punycode", async () => {
+    const lookup = dns.lookup;
+    const resolved: string[] = [];
+    const fake = (name: string, options: dns.LookupOptions, done: (error: null, address: string | dns.LookupAddress[], family?: number) => void): void => {
+      resolved.push(name);
+      if (options.all) done(null, [{ address: "127.0.0.1", family: 4 }]);
+      else done(null, "127.0.0.1", 4);
+    };
+    (dns as { lookup: unknown }).lookup = fake;
+    try {
+      const result = await fetchCertificateChain({ ...parseHostTarget(`bücher.localhost:${port}`), ca: [cert] });
+      assert.deepStrictEqual(resolved, ["xn--bcher-kva.localhost"]);
+      assert.deepStrictEqual(sentNames, ["xn--bcher-kva.localhost"]);
+      assert.strictEqual(result.hostnameMatch, true, result.hostnameError);
+    } finally {
+      (dns as { lookup: unknown }).lookup = lookup;
+    }
+  });
+
+  test("rejects a Unicode SNI name without a punycode form", async () => {
+    await assert.rejects(fetchCertificateChain({ host: "127.0.0.1", port, servername: "bü%cher.localhost" }), /not a valid host name/);
+  });
+});
+
 suite("Fetch certificate chain — connection errors", function () {
   this.timeout(20000);
 
@@ -98,6 +164,10 @@ suite("Fetch certificate chain — connection errors", function () {
     } finally {
       server.close();
     }
+  });
+
+  test("DNS failure names the Unicode host", async () => {
+    await assert.rejects(fetchCertificateChain({ host: "bücher.invalid", port: 443 }), /Could not resolve bücher\.invalid/);
   });
 
   test("DNS failure", async () => {

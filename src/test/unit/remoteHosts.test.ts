@@ -1,8 +1,10 @@
 import * as assert from "assert";
 import * as crypto from "crypto";
+import * as net from "net";
+import * as tls from "tls";
 import { assessRemoteHost, parseRemoteHostsManifest, scanRemoteHosts } from "../../radar/remoteHosts";
 import { FetchedChain } from "../../tools/hostChain";
-import { keyFixtures } from "../bundleKeyFixtures";
+import { keyFixtures, selfSignedServer } from "../bundleKeyFixtures";
 
 suite("Remote hosts manifest", () => {
   test("parses shorthand, objects and comments", () => {
@@ -26,6 +28,20 @@ hosts:
     const manifest = parseRemoteHostsManifest("hosts:\n  - host: example.com\n    port: 70000\n  - label: missing");
     assert.strictEqual(manifest.problems.length, 2);
   });
+
+  test("accepts internationalized hosts and SNI names, keeping them in Unicode", () => {
+    const manifest = parseRemoteHostsManifest("hosts:\n  - münchen.de:8443\n  - host: 127.0.0.1\n    sni: bücher.de");
+    assert.deepStrictEqual(manifest.problems, []);
+    assert.deepStrictEqual(manifest.entries.map(entry => [entry.host, entry.port, entry.sni]), [
+      ["münchen.de", 8443, undefined],
+      ["127.0.0.1", 443, "bücher.de"],
+    ]);
+  });
+
+  test("reports internationalized names without a punycode form", () => {
+    const manifest = parseRemoteHostsManifest("hosts:\n  - bü%cher.de\n  - host: 127.0.0.1\n    sni: bü%cher.de");
+    assert.deepStrictEqual(manifest.problems.map(problem => problem.line), [2, 3]);
+  });
 });
 
 suite("Remote hosts scanner", () => {
@@ -40,6 +56,20 @@ suite("Remote hosts scanner", () => {
     const result = assessRemoteHost({ host: "127.0.0.1", port: 443, sni: "wrong.example.test", line: 1 }, fetched);
     assert.deepStrictEqual(result.statuses, ["hostname mismatch", "incomplete chain"]);
     assert.strictEqual(result.urgency, 2);
+  });
+
+  test("scans a server with an internationalized name without a false mismatch", async () => {
+    const { cert, key } = selfSignedServer("xn--bcher-kva.localhost");
+    const server = tls.createServer({ key, cert }, socket => socket.end());
+    await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+    try {
+      const { port } = server.address() as net.AddressInfo;
+      const [result] = await scanRemoteHosts([{ host: "127.0.0.1", port, sni: "bücher.localhost", line: 1 }]);
+      assert.deepStrictEqual(result.statuses, ["self-signed"], result.error);
+      assert.strictEqual(result.entry.sni, "bücher.localhost");
+    } finally {
+      server.close();
+    }
   });
 
   test("honours the parallel limit", async () => {

@@ -9,7 +9,7 @@ export interface PublicTlsLifetimeInfo {
   nextReduction?: { effective: Date; maximumDays: number };
 }
 
-const DAY_MS = 86_400_000;
+const DAY_SECONDS = 86_400;
 const MARCH_2026 = Date.parse("2026-03-15T00:00:00Z");
 const MARCH_2027 = Date.parse("2027-03-15T00:00:00Z");
 const MARCH_2029 = Date.parse("2029-03-15T00:00:00Z");
@@ -22,11 +22,19 @@ export function sc081MaximumDays(issued: Date | number): number {
   return 47;
 }
 
+/**
+ * Baseline Requirements "Validity Period" (section 1.6.1, from RFC 5280): notBefore through notAfter, inclusive.
+ * Section 6.3.2 counts any time beyond a multiple of 86,400 seconds as an additional day.
+ */
+function validitySeconds(cert: CertificateInfo): number {
+  return Math.max(0, (cert.validity.notAfter.getTime() - cert.validity.notBefore.getTime()) / 1000 + 1);
+}
+
 export function publicTlsLifetime(cert: CertificateInfo): PublicTlsLifetimeInfo {
   const issued = cert.validity.notBefore.getTime();
   const expires = cert.validity.notAfter.getTime();
   const duration = Math.max(0, expires - issued);
-  const validityDays = Math.ceil(duration / DAY_MS);
+  const validityDays = Math.ceil(validitySeconds(cert) / DAY_SECONDS);
   const maximumDays = sc081MaximumDays(issued);
   const nextReduction = [
     { effective: new Date(MARCH_2026), maximumDays: 200 },
@@ -51,9 +59,7 @@ export function publicTlsLifetime(cert: CertificateInfo): PublicTlsLifetimeInfo 
 export function isShortLivedSubscriber(cert: CertificateInfo): boolean {
   if (cert.isCA) return false;
   const issued = cert.validity.notBefore.getTime();
-  // BR validity periods are inclusive of both notBefore and notAfter.
-  const validitySeconds = (cert.validity.notAfter.getTime() - issued) / 1000 + 1;
-  return validitySeconds <= (issued < MARCH_2026 ? 10 : 7) * 86_400;
+  return validitySeconds(cert) <= (issued < MARCH_2026 ? 10 : 7) * DAY_SECONDS;
 }
 
 /** Conservative WebPKI detection: CT-logged, non-CA TLS certificate. */

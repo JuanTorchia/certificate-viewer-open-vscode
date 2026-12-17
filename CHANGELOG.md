@@ -2,6 +2,17 @@
 
 All notable changes to CertView are documented here.
 
+## 0.16.2 - 2026-12-17
+
+### Fixed
+
+- **Fetch Certificate Chain from Host** and the Remote Hosts Radar work with internationalized domain names such as `bücher.de`. The name is converted to punycode for DNS, SNI and the SAN check instead of causing TLS errors or a false hostname mismatch; CertView keeps showing the Unicode name. `sni` in `certview-hosts.yaml` accepts Unicode names too.
+- The SC-081 check counts the validity period from `notBefore` through `notAfter` inclusive, as the CA/B Forum Baseline Requirements (sections 1.6.1 and 6.3.2) define it. A public TLS certificate that spans exactly 200 days, one second over the limit, is now reported as 201 days and over the maximum; the same applies to the 398, 100 and 47-day limits.
+
+### Tests
+
+- Internationalized names against a local TLS server (DNS lookup, SNI, SAN match and mismatch) and in the hosts manifest, and the 398, 200, 100 and 47-day limits to the second.
+
 ## 0.16.1 - 2026-12-13
 
 ### Fixed
