@@ -2,6 +2,12 @@
 
 All notable changes to CertView are documented here.
 
+## 0.16.3 - 2026-12-17
+
+### Changed
+
+- The extension is now listed as **CertView: X.509 Certificate, PEM & Keystore Viewer**, with a shorter description and keywords that match common searches (x.509, certificates, jks, p12, crt). The extension id `gmm.certview` and its behaviour are unchanged.
+
 ## 0.16.2 - 2026-12-17
 
 ### Fixed
