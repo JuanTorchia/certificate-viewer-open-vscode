@@ -3,6 +3,8 @@ import * as fs from "fs";
 import * as path from "path";
 import { extractCertsFromPkcs7 } from "../../parsers/pkcs7Parser";
 import { parseCertificateFile } from "../../parsers/certParser";
+import { parseDocument } from "../../parsers/documentParser";
+import { findViewablePemHeader, hasPkcs7PemHeader } from "../../parsers/pemParser";
 
 const FIXTURES = path.resolve(__dirname, "../fixtures/certs");
 const readText = (f: string): string => fs.readFileSync(path.join(FIXTURES, f), "utf-8");
@@ -103,5 +105,38 @@ suite("pkcs7Parser — fallback to CERTIFICATE blocks", () => {
       `-----BEGIN CERTIFICATE-----\n${certBlock}\n-----END CERTIFICATE-----`;
     const result = extractCertsFromPkcs7(mixed);
     assert.strictEqual(result.length, 1);
+  });
+});
+
+suite("pkcs7Parser — BER and alternative PEM labels", () => {
+  const PKCS7_DIR = path.join(FIXTURES, "pkcs7");
+  const commonNames = (raw: Buffer, name: string): string[] => {
+    const doc = parseDocument(raw, name);
+    assert.strictEqual(doc.type, "certificates", doc.type === "error" ? `${doc.message}: ${doc.detail}` : doc.type);
+    return doc.items.map(cert => cert.subject.commonName ?? "").sort();
+  };
+
+  for (const name of ["ber-signed.p7b", "cms-label.pem", "pkcs7-signed-data-label.p7b", "certificate-chain-label.pem"]) {
+    test(`${name} opens with the signer and CA certificates`, () => {
+      assert.deepStrictEqual(commonNames(fs.readFileSync(path.join(PKCS7_DIR, name)), name), ["CMS Signer", "Test CA"]);
+    });
+  }
+
+  test("reads BER indefinite-length bytes directly", () => {
+    const ber = extractCertsFromPkcs7(fs.readFileSync(path.join(PKCS7_DIR, "ber-signed.p7b")));
+    assert.strictEqual(ber.length, 2);
+  });
+
+  for (const name of ["cms-label.pem", "pkcs7-signed-data-label.p7b", "certificate-chain-label.pem"]) {
+    test(`${name} is recognized as PKCS#7 by its BEGIN line`, () => {
+      const text = fs.readFileSync(path.join(PKCS7_DIR, name), "utf8");
+      assert.strictEqual(findViewablePemHeader(text), 0);
+      assert.strictEqual(hasPkcs7PemHeader(text), true);
+    });
+  }
+
+  test("truncated indefinite-length input reports a parse error", () => {
+    const ber = fs.readFileSync(path.join(PKCS7_DIR, "ber-signed.p7b"));
+    assert.throws(() => extractCertsFromPkcs7(ber.subarray(0, ber.length - 20)), /Failed to parse PKCS#7 structure/);
   });
 });

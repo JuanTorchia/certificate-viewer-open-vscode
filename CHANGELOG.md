@@ -2,6 +2,17 @@
 
 All notable changes to CertView are documented here.
 
+## 0.16.4 - 2026-12-18
+
+### Fixed
+
+- PKCS#7/CMS files with BER indefinite-length encoding open. `openssl cms -sign -stream`, Bouncy Castle (EJBCA, SCEP clients) and other streaming signers write them; they failed with "Unsupported length encoding at offset 1".
+- PEM blocks labelled `-----BEGIN CMS-----` (RFC 7468, written by `openssl cms -outform PEM`), `-----BEGIN PKCS #7 SIGNED DATA-----` and `-----BEGIN CERTIFICATE CHAIN-----` open as PKCS#7 bundles, get the **Open in CertView** code lens and work with **Convert to PEM**.
+
+### Tests
+
+- Fixtures generated with OpenSSL 3.5.5: a streamed BER `.p7b`, a `BEGIN CMS` file, and the same bundle under the `PKCS #7 SIGNED DATA` and `CERTIFICATE CHAIN` labels.
+
 ## 0.16.3 - 2026-12-17
 
 ### Changed
