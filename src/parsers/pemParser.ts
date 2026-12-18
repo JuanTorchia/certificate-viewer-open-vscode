@@ -1,8 +1,8 @@
 import { MAX_PEM_BLOCK_CHARS, MAX_PEM_BLOCKS } from "./limits";
 
 const PEM_SEP = "-".repeat(5);
-const PEM_HEADER_RE = new RegExp(`^${PEM_SEP}BEGIN ([A-Z0-9 ]+)${PEM_SEP}$`);
-const PEM_FOOTER_RE = new RegExp(`^${PEM_SEP}END ([A-Z0-9 ]+)${PEM_SEP}$`);
+const PEM_HEADER_RE = new RegExp(`^${PEM_SEP}BEGIN ([A-Z0-9 #]+)${PEM_SEP}$`);
+const PEM_FOOTER_RE = new RegExp(`^${PEM_SEP}END ([A-Z0-9 #]+)${PEM_SEP}$`);
 
 export interface PemBlock {
   type: string;
@@ -98,6 +98,9 @@ export function locatePemBlocks(pemContent: string): LocatedPemBlock[] {
   return blocks;
 }
 
+/** PKCS#7 / CMS labels: OpenSSL, RFC 7468 (CMS) and other tools (PKCS #7 SIGNED DATA, CERTIFICATE CHAIN). */
+export const PKCS7_PEM_TYPES = new Set(["PKCS7", "CMS", "PKCS #7 SIGNED DATA", "CERTIFICATE CHAIN"]);
+
 const CERTIFICATE_PEM_TYPES = new Set(["CERTIFICATE", "X509 CERTIFICATE", "TRUSTED CERTIFICATE"]);
 
 /**
@@ -130,6 +133,10 @@ function firstDerElement(der: Buffer): Buffer {
  */
 export function isPemContent(content: string): boolean {
   return content.split("\n").some(line => PEM_HEADER_RE.test(line.trim()));
+}
+
+export function hasPkcs7PemHeader(content: string): boolean {
+  return content.split("\n").some(line => PKCS7_PEM_TYPES.has(line.trim().match(PEM_HEADER_RE)?.[1] ?? ""));
 }
 
 /**
@@ -172,11 +179,11 @@ export function detectFormat(
   const blocks = splitPemBlocks(content);
   if (blocks.length === 0) return "UNKNOWN";
 
-  const type = blocks[0].type as KnownPemType;
-  return type;
+  if (PKCS7_PEM_TYPES.has(blocks[0].type)) return "PKCS7";
+  return blocks[0].type as KnownPemType;
 }
 
-const VIEWABLE_PEM_HEADER_RE = /^-----BEGIN (?:TRUSTED CERTIFICATE|X509 CERTIFICATE|CERTIFICATE|PKCS7|CERTIFICATE REQUEST|NEW CERTIFICATE REQUEST|X509 CRL)-----\s*$/;
+const VIEWABLE_PEM_HEADER_RE = /^-----BEGIN (?:TRUSTED CERTIFICATE|X509 CERTIFICATE|CERTIFICATE|PKCS7|CMS|PKCS #7 SIGNED DATA|CERTIFICATE CHAIN|CERTIFICATE REQUEST|NEW CERTIFICATE REQUEST|X509 CRL)-----\s*$/;
 export const CONTENT_SNIFF_CHARS = 64 * 1024;
 
 /**

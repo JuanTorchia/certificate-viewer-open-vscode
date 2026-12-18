@@ -281,7 +281,7 @@ The tools never overwrite a file: when `name.pem` exists they write `name-2.pem`
 | `.pem` | PEM — single certificate, certificate chain, public key, private key, or mixed certificate/key bundle |
 | `.cer` `.crt` | DER or PEM certificate |
 | `.der` | DER binary certificate, with DER SPKI/PKCS#8 key fallback |
-| `.p7b` `.p7c` `.p7` | PKCS#7 certificate bundle |
+| `.p7b` `.p7c` `.p7` | PKCS#7 / CMS certificate bundle, DER or BER (indefinite length), PEM labels `PKCS7`, `CMS`, `PKCS #7 SIGNED DATA` and `CERTIFICATE CHAIN` |
 | `.crl` | Certificate Revocation List |
 | `.csr` | Certificate Signing Request (PKCS#10) |
 | `.p12` `.pfx` | PKCS#12 keystore — password prompt if protected |

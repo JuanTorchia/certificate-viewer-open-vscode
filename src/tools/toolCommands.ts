@@ -6,7 +6,7 @@ import { isKeystoreFile } from "../parsers/keystoreDocument";
 import { MAX_INPUT_BYTES } from "../parsers/limits";
 import { LintWorkerClient } from "../parsers/lintWorkerClient";
 import { ParsedDocumentCache } from "../parsers/parsedDocumentCache";
-import { isPemContent } from "../parsers/pemParser";
+import { hasPkcs7PemHeader, isPemContent } from "../parsers/pemParser";
 import { openKeystoreFile } from "../providers/keystoreOpener";
 import { getCertDisplayName } from "../utils/formatters";
 import { certificatesToPem, compareCertificates, comparisonText, nextFreeBaseName } from "./certificateTools";
@@ -32,7 +32,7 @@ async function convertToPem(context: vscode.ExtensionContext, cache: ParsedDocum
   if (!source) return undefined;
   const raw = await vscode.workspace.fs.readFile(source);
   const text = Buffer.from(raw).toString("utf8");
-  if (!isKeystoreFile(source.fsPath) && isPemContent(text) && !text.includes("-----BEGIN PKCS7-----")) {
+  if (!isKeystoreFile(source.fsPath) && isPemContent(text) && !hasPkcs7PemHeader(text)) {
     vscode.window.showInformationMessage(`CertView: ${path.basename(source.fsPath)} is already PEM text.`);
     return undefined;
   }
