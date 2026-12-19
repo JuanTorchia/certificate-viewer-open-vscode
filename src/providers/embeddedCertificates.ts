@@ -21,8 +21,9 @@ interface FoundCertificates {
 }
 
 /**
- * Hover and "Inspect certificate" code lens on certificates embedded in any text file: PEM blocks
- * and base64 `tls.crt`/`ca.crt` values of Kubernetes Secrets or Helm values. Private keys are never decoded.
+ * Hover and "Inspect certificate" code lens on certificates embedded in any text file: PEM blocks, base64
+ * values of Kubernetes Secrets, Helm values, kubeconfig and Traefik acme.json, SAML `X509Certificate`
+ * elements and JWKS `x5c` entries. Private keys are never decoded.
  */
 export class EmbeddedCertificatesProvider implements vscode.CodeLensProvider, vscode.HoverProvider {
   private readonly cache = new WeakMap<vscode.TextDocument, { version: number; found: FoundCertificates[] }>();

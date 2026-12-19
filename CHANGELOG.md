@@ -2,6 +2,22 @@
 
 All notable changes to CertView are documented here.
 
+## 0.16.5 - 2026-12-19
+
+### Added
+
+- Chrome P-256 CA distrust. The Chrome Root Program [announced on 2026-12-04](https://groups.google.com/a/ccadb.org/g/public/c/E4M_IG6VT_o) that from 2027-03-15 (Chrome 164) Chrome rejects certificates chaining to a Chrome Root Store root "if any CA certificate in the chain has an ECDSA P-256 (secp256r1) key", roots and subordinate CAs alike, including certificates already issued; leaf keys are not affected. The viewer, the Problems panel, the Certificate Radar and the Remote Hosts Radar now flag such CA certificates (a warning until 2027-03-15, an error after it), for example Google Trust Services WE1 on `www.cloudflare.com`. Only chains that reach one of the public roots bundled with VS Code's Node.js runtime are checked, so private PKIs and the Local Dev CA are never reported.
+- The embedded-certificate hover and **Inspect certificate** code lens find certificates in kubeconfig (`certificate-authority-data`, `client-certificate-data`), Traefik `acme.json` (`certificate`), SAML metadata and XML signatures (`<ds:X509Certificate>`, any or no prefix, wrapped lines) and JWKS (`x5c` entries). `client-key-data` and acme.json `key` are never decoded.
+
+### Fixed
+
+- CA certificates with the serverAuth extended key usage, such as intermediates and roots of public TLS chains, no longer get "TLS server certificate should include DNS/IP subjectAltName"; leaf certificates without a SAN still do.
+- "Certificate validity is not fully nested within issuer validity" is gone: RFC 5280 does not require nesting. A certificate that outlives the next certificate in the chain gets an information note with the date that path stops validating.
+
+### Tests
+
+- Chains generated with OpenSSL 3 under a test P-384 root, with P-256, P-384 and RSA 3072 intermediates and P-256 leaves, the real `www.cloudflare.com` chain, and kubeconfig, acme.json, SAML metadata and JWKS fixtures with a random-base64 negative case.
+
 ## 0.16.4 - 2026-12-18
 
 ### Fixed

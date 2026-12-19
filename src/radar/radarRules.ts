@@ -2,9 +2,10 @@ import { CertificateInfo, getCertificateStatus } from "../models/certificate";
 import { reviewPemBundle } from "../parsers/bundleReview";
 import { getCertDisplayName } from "../utils/formatters";
 import { publicTlsLifetime } from "../models/publicTlsLifetime";
+import { p256CaFinding, publicP256CaDependencies } from "../parsers/chromeP256";
 
 export type RadarSeverity = "error" | "warning" | "info";
-export type RadarKind = "expired" | "expiring" | "weak-key" | "self-signed" | "chain-order" | "keystore-locked" | "lifetime-limit" | "automation" | "revoked" | "revocation-good" | "revocation-unknown" | "client-auth-eku";
+export type RadarKind = "expired" | "expiring" | "weak-key" | "self-signed" | "chain-order" | "keystore-locked" | "lifetime-limit" | "automation" | "revoked" | "revocation-good" | "revocation-unknown" | "client-auth-eku" | "p256-ca";
 
 export interface RadarFinding {
   severity: RadarSeverity;
@@ -22,13 +23,15 @@ export interface RadarRuleOptions {
   now?: number;
   /** Notice for public TLS leaves that still assert clientAuth (Chrome Root Program Policy 1.8 §1.3.2). */
   clientAuthNotice?: boolean;
+  /** Public trust anchors for the Chrome P-256 CA check; Node's bundled roots by default. */
+  anchors?: readonly string[];
 }
 
 // Chrome Root Program Policy 1.8 §1.3.2: subscriber certificates issued on or after this date must assert only id-kp-serverAuth.
 const CHROME_SERVER_AUTH_ONLY = Date.parse("2027-03-15T00:00:00Z");
 
 /** Findings for the certificates of one file. Pure: the caller parses the file. */
-export function inspectCertificates(certs: CertificateInfo[], warningDays: number, { now = Date.now(), clientAuthNotice = true }: RadarRuleOptions = {}): RadarFinding[] {
+export function inspectCertificates(certs: CertificateInfo[], warningDays: number, { now = Date.now(), clientAuthNotice = true, anchors }: RadarRuleOptions = {}): RadarFinding[] {
   const findings: RadarFinding[] = [];
   for (const cert of certs) {
     const certificate = getCertDisplayName(cert.subject, cert.serialNumber);
@@ -60,6 +63,11 @@ export function inspectCertificates(certs: CertificateInfo[], warningDays: numbe
     if (cert.isSelfSigned && !cert.isCA) {
       findings.push({ severity: "info", kind: "self-signed", certificate, message: "Self-signed end-entity certificate" });
     }
+  }
+  for (const dependency of publicP256CaDependencies(certs.map(cert => cert.pem), anchors)) {
+    const cert = certs[dependency.index];
+    const { severity, message } = p256CaFinding(dependency, now);
+    findings.push({ severity, kind: "p256-ca", certificate: getCertDisplayName(cert.subject, cert.serialNumber), message });
   }
   return findings;
 }

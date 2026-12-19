@@ -1,0 +1,32 @@
+<?xml version="1.0"?>
+<md:EntityDescriptor xmlns:md="urn:oasis:names:tc:SAML:2.0:metadata" xmlns:ds="http://www.w3.org/2000/09/xmldsig#" entityID="https://idp.example.test/metadata">
+  <md:IDPSSODescriptor protocolSupportEnumeration="urn:oasis:names:tc:SAML:2.0:protocol">
+    <md:KeyDescriptor use="signing">
+      <ds:KeyInfo>
+        <ds:X509Data>
+          <ds:X509Certificate>MIIDJzCCAY+gAwIBAgIIAylEpSl0Xi0wDQYJKoZIhvcNAQELBQAwPzEWMBQGA1UECgwNQ2VydFZpZXcgVGVzdDElMCMGA1UEAwwcQ2VydFZpZXcgVGVzdCBJc3N1aW5nIENBIHJzYTAeFw0yNjEyMTkyMDA4MTJaFw0zNTAzMDcyMDA4MTJaMBwxGjAYBgNVBAMMEXAyNTYuZXhhbXBsZS50ZXN0MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAECYlVMvPXo/f6xyCYAv/Tt0fjCizHSlEibpKaC4TI31tL2FSDWlPlV1tzk5B6EerQHBC2YiIXDh0drIljz4llc6OBlDCBkTAMBgNVHRMBAf8EAjAAMA4GA1UdDwEB/wQEAwIHgDATBgNVHSUEDDAKBggrBgEFBQcDATAcBgNVHREEFTATghFwMjU2LmV4YW1wbGUudGVzdDAdBgNVHQ4EFgQUbfuUFResQCH4c654otHSkb6MkT4wHwYDVR0jBBgwFoAU6nSsKT4YcJVuVNVy6fxuyheAuJcwDQYJKoZIhvcNAQELBQADggGBAJETthTJ+tfRWbo7QCwisQ4/aUgiDZCe8+/DBHB+MdoWGYLT+/rcT4tf/v+P2JzxRW6Ad1te4Sa15CksvsZnMtXi+bv6MsAvvGmozJTQw2S+LpgFxDqFTly6p4fJjlRg1sGem774R7HNFsAQtSfvz/YZANBCYdUnYR2kCRyw3N+Qn+xlTn6VpoaA4XomT1K69OyU3n+3fyTYhpstjTI2nKIqbXTpyHKGSx4598E/9crIfJi5sdXrMHKUUWS4fvjlfCnAmiuSeM8c7DyKXrld3yFAoZvcoSj9wnJJY/3MF+D1PRmI8Y99yWEkkJZPU8GgA9ZjcIRGdJkwkhTexxaTynbZ+p5afCVwrQQsbysIrXed+PvGcgv+yLNECU9S0JJILKwWebUaOVfD2TmR66IuiomdyenxH1fXJ9Ark7aGdAKgGOIp94KZLypc85anTRpHnCU+dc+y55CZ0RVsjg0nN3fRCuD5d7L1mkhLIYn+nghfT41MRkAFdoldW4uRo0kSGw==</ds:X509Certificate>
+        </ds:X509Data>
+      </ds:KeyInfo>
+    </md:KeyDescriptor>
+    <md:KeyDescriptor use="encryption">
+      <KeyInfo xmlns="http://www.w3.org/2000/09/xmldsig#">
+        <X509Data>
+          <X509Certificate>
+            MIICBDCCAYugAwIBAgIULcY0dQK4PRMe8caSAJuuzfx8VjwwCgYIKoZIzj0EAwMw
+            QjEWMBQGA1UECgwNQ2VydFZpZXcgVGVzdDEoMCYGA1UEAwwfQ2VydFZpZXcgVGVz
+            dCBQdWJsaWMgUm9vdCBQLTM4NDAeFw0yNjEyMTkyMDA4MTFaFw00NjEyMTQyMDA4
+            MTFaMEIxFjAUBgNVBAoMDUNlcnRWaWV3IFRlc3QxKDAmBgNVBAMMH0NlcnRWaWV3
+            IFRlc3QgUHVibGljIFJvb3QgUC0zODQwdjAQBgcqhkjOPQIBBgUrgQQAIgNiAASI
+            798JleKRU8F3jo8p0448487vzeXuDnKWvlqGXQ34oWHxVGt+sHt28D4Vhv696LVa
+            Y+7fhXx6kVfFuvMUa52+QcUieTWasG4mJzEgnH851dZO5LsAsTt6vXA1NQdkn5uj
+            QjBAMA8GA1UdEwEB/wQFMAMBAf8wDgYDVR0PAQH/BAQDAgEGMB0GA1UdDgQWBBQf
+            YDn/UEmrfQr4IsTUC1hvN+y8bDAKBggqhkjOPQQDAwNnADBkAjA7QQ76sdFkqGtk
+            j+Zjlv/Ure66ZiVaMbXr2DRWkGQGxai2cFodBX0PyqMSVk7E5ZECMGzzVss6E3ce
+            dGgoBgs8NXsEe69B09BrRhgue89ufuOmGEZazpE4D06XycyRoJ6T1w==
+          </X509Certificate>
+        </X509Data>
+      </KeyInfo>
+    </md:KeyDescriptor>
+    <md:SingleSignOnService Binding="urn:oasis:names:tc:SAML:2.0:bindings:HTTP-Redirect" Location="https://idp.example.test/sso"/>
+  </md:IDPSSODescriptor>
+</md:EntityDescriptor>

@@ -3,6 +3,7 @@ import * as path from "path";
 import type * as vscode from "vscode";
 import { FetchedChain, fetchCertificateChain, HostTarget, parseHostTarget, toAsciiHost } from "../tools/hostChain";
 import { certificatePublicKey } from "../parsers/certParser";
+import { publicP256CaDependencies } from "../parsers/chromeP256";
 
 let vscodeRuntime: typeof vscode;
 
@@ -28,6 +29,9 @@ export interface RemoteHostResult {
   error?: string;
   urgency: number;
 }
+
+/** Chrome 164 rejects publicly-trusted chains with a P-256 CA key from 2027-03-15. */
+const P256_CA_STATUS = "P-256 CA (Chrome 164)";
 
 const FIELDS = new Set(["host", "port", "sni", "label"]);
 
@@ -117,7 +121,7 @@ function isDnsName(value: string): boolean {
   return /^(?=.{1,253}\.?$)[A-Za-z0-9_](?:[A-Za-z0-9_-]{0,62})(?:\.[A-Za-z0-9_](?:[A-Za-z0-9_-]{0,62}))*\.?$/.test(value);
 }
 
-export function assessRemoteHost(entry: RemoteHostEntry, fetched: FetchedChain, now = Date.now()): RemoteHostResult {
+export function assessRemoteHost(entry: RemoteHostEntry, fetched: FetchedChain, now = Date.now(), anchors?: readonly string[]): RemoteHostResult {
   const leaf = new crypto.X509Certificate(fetched.ders[0]);
   const last = new crypto.X509Certificate(fetched.ders[fetched.ders.length - 1]);
   const daysToExpiry = Math.floor((Date.parse(leaf.validTo) - now) / 86_400_000);
@@ -127,6 +131,7 @@ export function assessRemoteHost(entry: RemoteHostEntry, fetched: FetchedChain, 
   if (!fetched.hostnameMatch) statuses.push("hostname mismatch");
   if (!fetched.trusted && last.subject !== last.issuer) statuses.push("incomplete chain");
   if (leaf.subject === leaf.issuer && selfVerifies(leaf)) statuses.push("self-signed");
+  if (publicP256CaDependencies(fetched.ders, anchors).length) statuses.push(P256_CA_STATUS);
   if (weakKey(leaf)) statuses.push("weak key");
   if (!statuses.length) statuses.push("OK");
   return {
@@ -174,6 +179,7 @@ function urgency(statuses: string[]): number {
   if (statuses.includes("expires <30 days")) return 1;
   if (statuses.includes("hostname mismatch")) return 2;
   if (statuses.includes("incomplete chain")) return 3;
+  if (statuses.includes(P256_CA_STATUS)) return 3;
   if (statuses.includes("self-signed")) return 4;
   if (statuses.includes("weak key")) return 5;
   return 9;
