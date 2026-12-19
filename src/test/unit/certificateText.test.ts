@@ -1,6 +1,8 @@
 import * as assert from "assert";
 import * as crypto from "crypto";
 import * as forge from "node-forge";
+import * as fs from "fs";
+import * as path from "path";
 import { base64ValueCertificates, certificatesPem, decodeCertificateText, findEmbeddedCertificates, isX509Der } from "../../parsers/certificateText";
 import { MAX_INPUT_BYTES } from "../../parsers/limits";
 import { keyFixtures } from "../bundleKeyFixtures";
@@ -9,6 +11,8 @@ const body = (pem: string): string => pem.replace(/-----[^-]+-----|\s/g, "");
 const der = (pem: string): Buffer => Buffer.from(body(pem), "base64");
 const cn = (bytes: Uint8Array): string => new crypto.X509Certificate(Buffer.from(bytes)).subject;
 const b64 = (text: string | Buffer): string => Buffer.from(text).toString("base64");
+const embedded = (name: string): string => fs.readFileSync(path.resolve(__dirname, "../fixtures/embedded", name), "utf8");
+const subjects = (text: string): string[][] => findEmbeddedCertificates(text).map(item => item.ders.map(bytes => cn(bytes).split("\n").pop()!));
 
 function csrDer(): Buffer {
   const keys = forge.pki.rsa.generateKeyPair(1024);
@@ -136,6 +140,44 @@ suite("Embedded certificates in documents", function () {
     const yaml = `data:\n  tls.crt: ${crypto.randomBytes(900).toString("base64")}\n  ca.crt: ${b64(leafKey)}\n  other: ${b64(keyFixtures().leaf)}\n`;
     assert.deepStrictEqual(findEmbeddedCertificates(yaml), []);
     assert.deepStrictEqual(findEmbeddedCertificates("-----BEGIN CERTIFICATE-----\nnot base64\n-----END CERTIFICATE-----"), []);
+  });
+
+  test("kubeconfig: certificate-authority-data and client-certificate-data, client-key-data ignored", () => {
+    const text = embedded("kubeconfig.yaml");
+    assert.deepStrictEqual(subjects(text), [["CN=CertView Test Public Root P-384"], ["CN=p256.example.test"]]);
+    const keyLine = text.split("\n").find(line => line.includes("client-key-data"))!;
+    assert.ok(findEmbeddedCertificates(text).every(item => !keyLine.includes(text.slice(item.start, item.end))));
+  });
+
+  test("Traefik acme.json: base64 PEM bundle in \"certificate\", private keys ignored", () => {
+    const text = embedded("acme.json");
+    const found = findEmbeddedCertificates(text);
+    assert.deepStrictEqual(subjects(text), [["CN=p256.example.test", "CN=CertView Test Issuing CA rsa"]]);
+    assert.ok(text.slice(found[0].start - 16, found[0].start).includes("\"certificate\""));
+  });
+
+  test("SAML metadata: ds:X509Certificate and unprefixed X509Certificate, also wrapped over lines", () => {
+    const text = embedded("saml-metadata.xml");
+    const found = findEmbeddedCertificates(text);
+    assert.deepStrictEqual(subjects(text), [["CN=p256.example.test"], ["CN=CertView Test Public Root P-384"]]);
+    assert.ok(found.every(item => /^[A-Za-z0-9+/]/.test(text.slice(item.start, item.end)) && /[A-Za-z0-9+/=]$/.test(text.slice(item.start, item.end))));
+  });
+
+  test("JWKS: each x5c element", () => {
+    const text = embedded("jwks.json");
+    assert.deepStrictEqual(subjects(text), [["CN=p256.example.test"], ["CN=CertView Test Issuing CA rsa"]]);
+  });
+
+  test("Random base64 under the new keys is not reported", () => {
+    const random = (): string => crypto.randomBytes(900).toString("base64");
+    const text = [
+      `certificate-authority-data: ${random()}`,
+      `client-certificate-data: ${random()}`,
+      JSON.stringify({ certificate: random(), x5c: [random(), random()] }),
+      `<ds:X509Certificate>${random()}</ds:X509Certificate>`,
+      `"n": "${random()}"`,
+    ].join("\n");
+    assert.deepStrictEqual(findEmbeddedCertificates(text), []);
   });
 
   test("A large YAML is scanned quickly and oversized text is skipped", () => {

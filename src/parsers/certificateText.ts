@@ -6,8 +6,18 @@ const PEM_CERTIFICATE_RE = new RegExp(
   `-----BEGIN (?:X509 )?CERTIFICATE-----([\\s\\S]{0,${MAX_PEM_BLOCK_CHARS}}?)-----END (?:X509 )?CERTIFICATE-----`,
   "g"
 );
-/** `tls.crt`, `ca.crt` and `caBundle` values (Kubernetes Secrets, Helm values, webhook configs); never `tls.key`. */
-const SECRET_CERTIFICATE_VALUE_RE = /(["']?)(?:tls\.crt|ca\.crt|caBundle)\1\s*:\s*["']?([A-Za-z0-9+/]{200,}={0,2})/g;
+/**
+ * Base64 values of certificate keys: `tls.crt`, `ca.crt`, `caBundle` (Kubernetes Secrets, Helm values, webhook configs),
+ * kubeconfig `certificate-authority-data` and `client-certificate-data`, and Traefik acme.json `certificate`.
+ * Never `tls.key`, `client-key-data` or `key`.
+ */
+const CERTIFICATE_VALUE_RE = /(["']?)(?:tls\.crt|ca\.crt|caBundle|certificate-authority-data|client-certificate-data|certificate)\1\s*:\s*["']?([A-Za-z0-9+/]{200,}={0,2})/g;
+const CERTIFICATE_KEY_RE = /tls\.crt|ca\.crt|caBundle|certificate/;
+/** SAML and XML-DSig `<ds:X509Certificate>` (any or no prefix): base64 DER, often wrapped over lines. */
+const XML_CERTIFICATE_RE = /<(?:[A-Za-z_][\w.-]*:)?X509Certificate>\s*([A-Za-z0-9+/=\s]{200,}?)\s*<\/(?:[A-Za-z_][\w.-]*:)?X509Certificate>/g;
+/** JWK `x5c`: a JSON array of base64 DER certificates. */
+const X5C_RE = /"x5c"\s*:\s*\[([^\]]*)\]/g;
+const X5C_ITEM_RE = /"([A-Za-z0-9+/]{200,}={0,2})"/g;
 /** Shortest base64 worth trying: a minimal certificate is a few hundred bytes. */
 const MIN_BASE64_CHARS = 200;
 
@@ -82,8 +92,9 @@ export interface EmbeddedCertificates {
 }
 
 /**
- * Where certificates sit in a text document: PEM CERTIFICATE blocks (also in strings with escaped `\n`)
- * and base64 `tls.crt`/`ca.crt`/`caBundle` values. Only spans that decode to X.509 certificates are returned.
+ * Where certificates sit in a text document: PEM CERTIFICATE blocks (also in strings with escaped `\n`),
+ * base64 values of Kubernetes Secrets, kubeconfig and Traefik acme.json certificate keys, SAML/XML-DSig
+ * `X509Certificate` elements and JWKS `x5c` entries. Only spans that decode to X.509 certificates are returned.
  */
 export function findEmbeddedCertificates(text: string): EmbeddedCertificates[] {
   if (text.length > MAX_INPUT_BYTES) return [];
@@ -95,15 +106,33 @@ export function findEmbeddedCertificates(text: string): EmbeddedCertificates[] {
       if (found.length >= MAX_CERTIFICATES) return found;
     }
   }
-  if (/tls\.crt|ca\.crt|caBundle/.test(text)) {
-    for (const match of text.matchAll(SECRET_CERTIFICATE_VALUE_RE)) {
-      const value = match[2];
-      const ders = base64ValueCertificates(value);
-      const end = match.index + match[0].length;
-      if (ders.length > 0) found.push({ start: end - value.length, end, ders });
-      if (found.length >= MAX_CERTIFICATES) break;
+  const add = (start: number, value: string): boolean => {
+    const ders = base64ValueCertificates(value);
+    if (ders.length > 0) found.push({ start, end: start + value.length, ders });
+    return found.length < MAX_CERTIFICATES;
+  };
+  if (CERTIFICATE_KEY_RE.test(text)) {
+    for (const match of text.matchAll(CERTIFICATE_VALUE_RE)) {
+      if (!add(match.index + match[0].length - match[2].length, match[2])) return sorted(found);
     }
   }
+  if (text.includes("X509Certificate>")) {
+    for (const match of text.matchAll(XML_CERTIFICATE_RE)) {
+      if (!add(match.index + match[0].indexOf(match[1]), match[1])) return sorted(found);
+    }
+  }
+  if (text.includes("\"x5c\"")) {
+    for (const array of text.matchAll(X5C_RE)) {
+      const offset = array.index + array[0].indexOf("[") + 1;
+      for (const item of array[1].matchAll(X5C_ITEM_RE)) {
+        if (!add(offset + item.index + 1, item[1])) return sorted(found);
+      }
+    }
+  }
+  return sorted(found);
+}
+
+function sorted(found: EmbeddedCertificates[]): EmbeddedCertificates[] {
   return found.sort((a, b) => a.start - b.start);
 }
 

@@ -1,5 +1,6 @@
 import * as crypto from "crypto";
 import { CertificateExtension, CertificateFinding, CertificateInfo, CertificateSubject } from "../models/certificate";
+import { p256CaFinding, publicP256CaDependencies } from "./chromeP256";
 
 export interface CertificateLintInput {
   x509: Pick<crypto.X509Certificate, "serialNumber" | "validFrom" | "validTo" | "subjectAltName" | "ca">;
@@ -52,7 +53,7 @@ export function validateCertificate(input: CertificateLintInput): CertificateFin
   if (aiaExtension?.critical) findings.push({ severity: "error", message: "Authority Information Access must be noncritical.", rfc: "RFC 5280 §4.2.2.1" });
   if (crlDistributionPointsExtension?.critical) findings.push({ severity: "warning", message: "CRL Distribution Points should be noncritical.", rfc: "RFC 5280 §4.2.1.13" });
   if (freshestCrlExtension?.critical) findings.push({ severity: "error", message: "Freshest CRL must be noncritical.", rfc: "RFC 5280 §4.2.1.15" });
-  if (hasServerAuth(input.extendedKeyUsage) && !input.x509.subjectAltName) findings.push({ severity: "warning", message: "TLS server certificate should include DNS/IP subjectAltName.", rfc: "RFC 6125 §6.4.4" });
+  if (hasServerAuth(input.extendedKeyUsage) && !input.basicConstraints?.ca && !input.x509.subjectAltName) findings.push({ severity: "warning", message: "TLS server certificate should include DNS/IP subjectAltName.", rfc: "RFC 6125 §6.4.4" });
   if (/MD5|SHA1|SHA-1/i.test(input.signatureAlgorithm)) findings.push({ severity: "warning", message: `Weak signature algorithm: ${input.signatureAlgorithm}.`, rfc: "RFC 5280 §4.1.1.2" });
   if (input.publicKeyAlgorithm.startsWith("RSA") && input.publicKeySize !== undefined && input.publicKeySize < 2048) findings.push({ severity: "warning", message: `RSA public key is ${input.publicKeySize} bits; 2048 bits or larger is recommended.`, rfc: "NIST SP 800-131A" });
   for (const oid of duplicateExtensionOids(input.extensions)) findings.push({ severity: "error", message: `Duplicate extension OID ${oid}.`, rfc: "RFC 5280 §4.2" });
@@ -63,7 +64,14 @@ export function validateCertificate(input: CertificateLintInput): CertificateFin
   return findings;
 }
 
-export function addChainFindings(certs: CertificateInfo[]): void {
+export interface ChainFindingOptions {
+  /** Public trust anchors for the Chrome P-256 CA check; Node's bundled roots by default. */
+  anchors?: readonly string[];
+  now?: number;
+}
+
+export function addChainFindings(certs: CertificateInfo[], { anchors, now }: ChainFindingOptions = {}): void {
+  for (const dependency of publicP256CaDependencies(certs.map(cert => cert.pem), anchors)) certs[dependency.index].findings.push(p256CaFinding(dependency, now));
   if (certs.length < 2) return;
   for (let i = 0; i < certs.length - 1; i++) {
     const child = certs[i];
@@ -71,7 +79,8 @@ export function addChainFindings(certs: CertificateInfo[]): void {
     if (!samePrincipal(child.issuer, issuer.subject)) child.findings.push({ severity: "warning", message: "Next certificate subject does not match this certificate issuer.", rfc: "RFC 5280 §6" });
     if (!issuer.isCA) child.findings.push({ severity: "error", message: "Issuer certificate is not marked as a CA.", rfc: "RFC 5280 §4.2.1.9, §6" });
     if (!issuer.keyUsage.includes("keyCertSign")) child.findings.push({ severity: "warning", message: "Issuer certificate lacks keyCertSign key usage.", rfc: "RFC 5280 §4.2.1.3, §6" });
-    if (child.validity.notBefore < issuer.validity.notBefore || child.validity.notAfter > issuer.validity.notAfter) child.findings.push({ severity: "warning", message: "Certificate validity is not fully nested within issuer validity.", rfc: "RFC 5280 §6" });
+    // RFC 5280 does not require nesting; path validation only needs every certificate valid at the time of use.
+    if (child.validity.notAfter > issuer.validity.notAfter) child.findings.push({ severity: "info", message: `Certificate outlives the next certificate in the chain: paths through that issuer stop validating when it expires on ${issuer.validity.notAfter.toISOString().slice(0, 10)}.`, rfc: "RFC 5280 §6.1.3" });
   }
   for (let i = 1; i < certs.length; i++) {
     const issuer = certs[i];

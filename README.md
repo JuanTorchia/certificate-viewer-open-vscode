@@ -55,11 +55,11 @@ Double-click any certificate file and instantly see:
 - **Problems panel** — lint findings show up as native VS Code diagnostics, also while you edit PEM text
 - **ASN.1 view** — *Show ASN.1 structure* on every certificate, CSR, and CRL, with OID names and decoded extension values
 - **Opened by content** — a certificate, CSR, or CRL saved as `.txt`, `.key`, or without an extension gets an *Open in CertView* code lens
-- **Embedded certificates** — hover and an *Inspect certificate* code lens on PEM blocks in any file and on `tls.crt`/`ca.crt` values of Kubernetes Secrets and Helm values
+- **Embedded certificates** — hover and an *Inspect certificate* code lens on PEM blocks in any file, on `tls.crt`/`ca.crt` values of Kubernetes Secrets and Helm values, and on certificates in kubeconfig, Traefik `acme.json`, SAML metadata and JWKS
 - **cert-manager validation** — CRD completion and hover plus workspace diagnostics for Certificates and ACME, CA, and SelfSigned issuers in YAML and Helm
 - **Inspect Selection** — decode a certificate you selected or copied (PEM, PEM without headers, base64 DER, a Kubernetes `tls.crt` value, a JSON string with `\n`) without saving it to a file
 - **Fetch Certificate Chain from Host** — connect to `host[:port]`, see the chain the server sends, whether it is trusted and matches the name, and save it as a PEM bundle
-- **Remote Hosts Radar** — validate `certview-hosts.yaml` and scan its TLS endpoints into an urgency-sorted table with expiry, hostname, chain, self-signed, and weak-key status
+- **Remote Hosts Radar** — validate `certview-hosts.yaml` and scan its TLS endpoints into an urgency-sorted table with expiry, hostname, chain, self-signed, Chrome P-256 CA, and weak-key status
 - **Opt-in revocation status** — authenticate OCSP responses when AIA advertises OCSP, verify a CRL distribution point when there is no OCSP URL or the responder fails, with timeouts and short-lived caching
 - **PEM syntax highlighting** — `BEGIN`/`END` boundaries and base64 bodies are colored when a `.pem` file is opened as text
 - **Keystore manager** — create and edit JKS/PKCS#12 stores, import/export entries, change aliases and passwords, convert formats, generate a self-signed certificate or CSR, and compare entries; all offline and free
@@ -92,8 +92,11 @@ Certificates embedded in other files are recognised where they sit:
 
 - **PEM blocks** in any text file (YAML `|` blocks, `.env`, `.properties`, source code, JSON or Java strings with escaped `\n`)
 - **Base64 values** of `tls.crt`, `ca.crt` and `caBundle` keys — Kubernetes `Secret` manifests (YAML or JSON), Helm values, webhook configurations — whether they hold DER or base64-encoded PEM
+- **kubeconfig** `certificate-authority-data` and `client-certificate-data`, and the `certificate` bundles of a Traefik `acme.json`
+- **SAML metadata and XML signatures**: `<ds:X509Certificate>` elements, with or without a namespace prefix, also wrapped over several lines
+- **JWKS**: every entry of an `x5c` array
 
-Hovering one shows the subject, issuer, validity (warning within `certview.warningDaysBeforeExpiry` days), SANs and SHA-256 fingerprint; an **Inspect certificate** code lens above it shows the name and expiry and opens it in the viewer as a read-only in-memory document. Only values that decode to a well-formed DER X.509 certificate count, so other base64 is ignored, and private keys are never decoded: `tls.key` gets nothing. Documents over 5 MB are skipped and at most 100 places per document are reported. Turn it off with `certview.embeddedCertificates.enabled`.
+Hovering one shows the subject, issuer, validity (warning within `certview.warningDaysBeforeExpiry` days), SANs and SHA-256 fingerprint; an **Inspect certificate** code lens above it shows the name and expiry and opens it in the viewer as a read-only in-memory document. Only values that decode to a well-formed DER X.509 certificate count, so other base64 is ignored, and private keys are never decoded: `tls.key`, `client-key-data` and acme.json `key` get nothing. Documents over 5 MB are skipped and at most 100 places per document are reported. Turn it off with `certview.embeddedCertificates.enabled`.
 
 ## cert-manager YAML and Helm validation
 
@@ -212,6 +215,7 @@ The **Certificate Radar** view (Explorer sidebar) scans the workspace and lists 
 - PEM chains in the wrong order (warning), the same check as the PEM bundle review
 - password-protected keystores that could not be read (info)
 - probable public TLS certificates over the current SC-081 maximum (error) or needing renewal automation before the next reduction (warning)
+- publicly-trusted chains with an ECDSA P-256 CA certificate, root or intermediate: from 2027-03-15 (Chrome 164) [Chrome rejects them](https://groups.google.com/a/ccadb.org/g/public/c/E4M_IG6VT_o), including certificates already issued (warning before that date, error after it). A leaf's own P-256 key does not count, and private CAs are never reported: the chain must reach one of the public roots bundled with VS Code's Node.js runtime
 - probable public TLS certificates that assert both serverAuth and clientAuth: [Chrome Root Program Policy 1.8 §1.3.2](https://googlechrome.github.io/chromerootprogram/crp/policy/) requires serverAuth-only certificates issued from 2027-03-15 (info before that date, warning after it; `certview.radar.clientAuthNotice`)
 
 The Radar runs when VS Code starts (`certview.radar.scanOnStartup`) and shows a notification only when something is expired or expiring, with **Show findings**. Click a finding to open the file; use the refresh button to rescan. It honours `certview.workspace.excludeGlobs`, reads at most 2,000 files, and skips files over 5 MB. Keystores are read only when they open without a password or with a password you chose to remember; the Radar never prompts. **Check Workspace Revocation Status** is a separate explicit network action. It prefers authenticated OCSP and verifies the CRL when there is no OCSP URL or the responder fails or times out (the result names the method that answered), uses a seven-second request timeout and a 10 MiB response limit, and caches results briefly. The CRL fallback supports issuers such as Let's Encrypt, whose OCSP service ended in 2025. Short-lived certificates (at most 7 days, 10 before 2026-03-15) without OCSP or CRL are reported as exempt under the CA/B Forum Baseline Requirements instead of a bare unknown.

@@ -2,7 +2,7 @@
   "name": "certview",
   "displayName": "CertView: X.509 Certificate, PEM & Keystore Viewer",
   "description": "X.509 certificate viewer and linter for PEM, DER, CSR, CRL, PKCS#12 and JKS keystores, with hover, Problems panel validation and cert-manager YAML completion. Works locally, no telemetry.",
-  "version": "0.16.4",
+  "version": "0.16.5",
   "publisher": "gmm",
   "license": "MIT",
   "packageManager": "pnpm@9.15.9",
@@ -352,7 +352,7 @@
           "type": "boolean",
           "default": true,
           "description": "Show a hover and an Inspect certificate code lens on certificates embedded in text files.",
-          "markdownDescription": "Show a hover and an **Inspect certificate** code lens on certificates embedded in any text file: PEM blocks (also in strings with escaped `\\n`) and base64 `tls.crt`, `ca.crt` and `caBundle` values in Kubernetes Secrets and Helm values. Private keys are never decoded. Documents over 5 MB are skipped."
+          "markdownDescription": "Show a hover and an **Inspect certificate** code lens on certificates embedded in any text file: PEM blocks (also in strings with escaped `\\n`) and base64 `tls.crt`, `ca.crt` and `caBundle` values in Kubernetes Secrets and Helm values, kubeconfig `certificate-authority-data`/`client-certificate-data`, Traefik `acme.json` certificates, SAML `X509Certificate` elements and JWKS `x5c` entries. Private keys are never decoded. Documents over 5 MB are skipped."
         },
         "certview.radar.scanOnStartup": {
           "type": "boolean",
