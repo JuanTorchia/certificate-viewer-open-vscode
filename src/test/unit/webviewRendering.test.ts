@@ -115,6 +115,16 @@ suite("webview rendering safety", () => {
     assert.ok(html.includes("&lt;script&gt;alert('key')&lt;/script&gt;"));
   });
 
+  test("shows the SSH key fingerprint", () => {
+    const html = renderWebview({
+      type: "keys",
+      keys: [{ kind: "public", algorithm: "Ed25519", display: "Ed25519 256 bit (SSH)", format: "OpenSSH", fingerprint: "SHA256:b6fOeTFE3FEyeuJkMU3CWwBx8bCo8ovzri/SpEWsBlA" }],
+    });
+
+    assert.ok(html.includes("Fingerprint"));
+    assert.ok(html.includes("SHA256:b6fOeTFE3FEyeuJkMU3CWwBx8bCo8ovzri/SpEWsBlA"));
+  });
+
   test("restores the selected certificate tab from webview state", () => {
     const payload = certificateTabsPayload();
     const firstRun = runWebview(payload);

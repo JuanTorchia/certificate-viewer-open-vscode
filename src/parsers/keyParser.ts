@@ -18,6 +18,8 @@ export interface KeyInfo {
   encrypted?: boolean;
   /** How a PQC private key is stored in its PKCS#8, e.g. "seed (32 bytes)". */
   encoding?: string;
+  /** OpenSSH-style key fingerprint, e.g. "SHA256:…" for SSH keys. */
+  fingerprint?: string;
   note?: string;
 }
 

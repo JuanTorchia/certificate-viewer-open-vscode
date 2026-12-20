@@ -8,7 +8,7 @@ import { LintWorkerClient } from "../parsers/lintWorkerClient";
 import { keystoreVaultKey } from "../utils/keystoreUnlock";
 import { openKeystoreFile } from "./keystoreOpener";
 import { buildWebviewHtml } from "../views/certWebview";
-import { MAX_INPUT_BYTES } from "../parsers/limits";
+import { maxInputBytesFor } from "../parsers/limits";
 import { CertDiagnosticsProvider } from "./certDiagnostics";
 import { ParsedDocumentCache } from "../parsers/parsedDocumentCache";
 import { SuccessfulViewListener } from "./ratingPromptController";
@@ -165,11 +165,12 @@ export class CertEditorProvider implements vscode.CustomReadonlyEditorProvider {
 
   private async parseFile(uri: vscode.Uri): Promise<ParsedDocument> {
     const stat = await vscode.workspace.fs.stat(uri);
-    if (stat.size > MAX_INPUT_BYTES) {
+    const maximum = maxInputBytesFor(uri.fsPath);
+    if (stat.size > maximum) {
       return {
         type: "error",
         message: `Refusing to parse ${path.basename(uri.fsPath)}`,
-        detail: `File is ${stat.size} bytes; CertView limit is ${MAX_INPUT_BYTES} bytes to protect the VS Code extension host from unbounded parsing.`,
+        detail: `File is ${stat.size} bytes; CertView limit is ${maximum} bytes to protect the VS Code extension host from unbounded parsing.`,
       };
     }
     if (isKeystoreFile(uri.fsPath)) {

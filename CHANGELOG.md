@@ -2,6 +2,17 @@
 
 All notable changes to CertView are documented here.
 
+## 0.16.7 - 2026-12-20
+
+### Fixed
+
+- SSH and other non-X.509 key files no longer put an error in the Problems panel ("wrong tag", "not enough data") or show an error icon in the Certificates explorer: OpenSSH public keys (`id_ed25519.pub`, `id_rsa.pub`, `authorized_keys`), OpenSSH certificates (`-cert.pub`), RFC 4716 (`---- BEGIN SSH2 PUBLIC KEY ----`) public keys, OpenSSH private keys saved as `.key`, minisign and signify keys, WireGuard keys and OpenPGP key blocks. SSH keys show their type, size and the same `SHA256:` fingerprint as `ssh-keygen -l`; an OpenSSH certificate shows the fingerprint of the certified key and an encrypted OpenSSH private key is marked as encrypted, without asking for its passphrase.
+- CRLs up to 20 MB open. Large CAs publish CRLs over the 5 MB limit that applies to other files: DigiCert Global G2 TLS RSA SHA256 2020 CA1 publishes 9.9 MB with 262,000 entries, which now opens in about half a second. Other files keep the 5 MB limit.
+
+### Tests
+
+- Public-key fixtures generated with OpenSSH 9, WireGuard tools and GnuPG, private-key files built at test time from random bytes (none is committed), all checked for no Problems entries, and a generated 6 MB DER CRL with 180,000 entries.
+
 ## 0.16.6 - 2026-12-20
 
 ### Changed

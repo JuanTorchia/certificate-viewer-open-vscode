@@ -232,7 +232,7 @@ Open a `.csr` (PKCS#10) before sending it to a CA to check what you are about to
 
 ## Public keys, private keys, and JWKs
 
-`.key`, `.pub`, and `.jwk` files open as text by default. Run **CertView: Open Certificate** from the command palette or the editor context menu, or use **Open With... > Key Viewer**, to see the key type, algorithm (RSA, EC, Ed25519, Ed448, and runtime-supported ML-DSA), size or curve, format (PEM, DER, or JWK), SPKI SHA-1/SHA-256 fingerprints, and the public key as PEM. Matching SPKI fingerprints is a quick way to confirm that a private key, a CSR, and a certificate belong together. Encrypted private keys are detected but never decrypted.
+`.key`, `.pub`, and `.jwk` files open as text by default. Run **CertView: Open Certificate** from the command palette or the editor context menu, or use **Open With... > Key Viewer**, to see the key type, algorithm (RSA, EC, Ed25519, Ed448, and runtime-supported ML-DSA), size or curve, format (PEM, DER, or JWK), SPKI SHA-1/SHA-256 fingerprints, and the public key as PEM. Matching SPKI fingerprints is a quick way to confirm that a private key, a CSR, and a certificate belong together. Encrypted private keys are detected but never decrypted. OpenSSH public keys, certificates (`-cert.pub`) and private keys, and RFC 4716 public keys show their type, size and `SHA256:` fingerprint as `ssh-keygen -l` prints it; minisign, signify, WireGuard and OpenPGP keys are recognised and never reported as errors.
 
 ![JWK file as text next to the CertView key viewer with SPKI fingerprints and public key PEM](https://raw.githubusercontent.com/JuanTorchia/certificate-viewer-open-vscode/main/images/preview-key-viewer.png)
 
@@ -290,7 +290,7 @@ The tools never overwrite a file: when `name.pem` exists they write `name-2.pem`
 | `.csr` | Certificate Signing Request (PKCS#10) |
 | `.p12` `.pfx` | PKCS#12 keystore — password prompt if protected |
 | `.jks` `.jceks` `.keystore` | Java keystore (JKS or JCEKS, recognised by content; a `.keystore` that is PKCS#12 also opens) |
-| `.key` `.pub` | PEM or DER public keys and unencrypted private keys, plus encrypted private-key detection without decryption prompts |
+| `.key` `.pub` | PEM or DER public keys and unencrypted private keys, plus encrypted private-key detection without decryption prompts; OpenSSH, RFC 4716, minisign, WireGuard and OpenPGP keys are recognised |
 | `.jwk` | JSON Web Key public keys |
 
 Certificate-like files open in CertView by default. Key and JWK files stay text-first on normal open; use **Open With...** or **CertView: Open Certificate** when you want CertView to inspect them.
@@ -372,7 +372,7 @@ This table is generated from `package.json` by `pnpm docs:settings`; CI checks i
 - VS Code 1.85 or later
 - Maintainer guidance for VS Code and Node baseline changes is documented in [CONTRIBUTING.md](CONTRIBUTING.md#compatibility-policy)
 - Local files are inspected offline and there is no telemetry. Network access is limited to direct TLS handshakes from *Fetch Certificate Chain from Host* and *Scan Hosts*, plus explicit OCSP/CRL revocation checks; automatic host scanning and revocation lookup are opt-in
-- Files larger than 5 MiB are refused before parsing to protect the VS Code extension host from unbounded certificate, PKCS#7, or PKCS#12 processing
+- Files larger than 5 MiB (20 MiB for `.crl` files) are refused before parsing to protect the VS Code extension host from unbounded certificate, CRL, PKCS#7, or PKCS#12 processing
 
 ## FAQ and troubleshooting
 

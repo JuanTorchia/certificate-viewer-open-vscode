@@ -95,6 +95,7 @@
     'key.format': 'RFC 7468 covers textual PEM; ITU-T X.690 / ISO/IEC 8825-1 covers DER; RFC 7517 covers JWK.',
     'key.encoding': 'FIPS 203/204/205 private key layout inside PKCS#8: ML-DSA/ML-KEM store a seed, the expanded key or both; SLH-DSA stores SK.seed, SK.prf, PK.seed and PK.root.',
     'key.encrypted': 'RFC 5958: EncryptedPrivateKeyInfo indicates password-based protection; CertView does not decrypt it.',
+    'key.fingerprint': 'OpenSSH fingerprint: SHA-256 over the SSH public key blob, as printed by ssh-keygen -l. minisign/signify keys show their key ID.',
     'key.note': 'Security note for key handling in this viewer.',
     'key.publicKeyPem': 'RFC 5280 §4.1.2.7: exported SubjectPublicKeyInfo PEM derived from the parsed key.',
     'key.spki.sha1': 'SHA-1 digest over the DER-encoded SubjectPublicKeyInfo for the parsed key; useful for key continuity checks, not trust validation.',
@@ -563,6 +564,7 @@
           row('key.publicExponent', 'Public Exponent', k.publicExponent),
           row('key.encrypted', 'Encrypted', k.encrypted ? 'Yes' : ''),
           row('key.note', 'Note', k.note),
+          k.fingerprint ? fpRow('key.fingerprint', 'Fingerprint', k.fingerprint) : null,
           k.spkiFingerprints ? section('Fingerprints', [fpRow('key.spki.sha1', 'SPKI SHA-1', k.spkiFingerprints.sha1), fpRow('key.spki.sha256', 'SPKI SHA-256', k.spkiFingerprints.sha256)]) : null,
           row('key.publicKeyPem', 'Public Key PEM', k.publicKeyPem)
         ])

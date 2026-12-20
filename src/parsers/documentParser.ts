@@ -7,8 +7,9 @@ import { CertificateInfo } from "../models/certificate";
 import { extractCertsFromPkcs7 } from "./pkcs7Parser";
 import { parseCsrDer, parseCsrFile } from "./csrParser";
 import { parseKeyFile, parseKeyPemBlocks } from "./keyParser";
+import { parseNonX509Keys } from "./nonX509Keys";
 import { ParsedDocument } from "../models/parsedDocument";
-import { assertWithinInputLimit } from "./limits";
+import { assertWithinInputLimit, maxInputBytesFor } from "./limits";
 import { errorWithCause } from "./errors";
 import { formatName, nameAttributes } from "./x509Names";
 
@@ -17,12 +18,14 @@ import { formatName, nameAttributes } from "./x509Names";
  * Pure function — no VSCode dependency, fully testable.
  */
 export function parseDocument(raw: Uint8Array, filename: string): ParsedDocument {
-  assertWithinInputLimit(raw.byteLength, "Input file");
+  assertWithinInputLimit(raw.byteLength, "Input file", maxInputBytesFor(filename));
   const ext = path.extname(filename).toLowerCase();
 
   try {
     if ([".key", ".pub", ".jwk"].includes(ext)) {
       const text = Buffer.from(raw).toString("utf-8").replace(/^\uFEFF/, "");
+      const nonX509Keys = parseNonX509Keys(text, filename);
+      if (nonX509Keys) return { type: "keys", items: nonX509Keys };
       if (isPemContent(text)) {
         const blocks = splitPemBlocks(text);
         const hasCertificates = certificatePemBlocks(blocks).length > 0;
