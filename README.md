@@ -1,4 +1,4 @@
-# CertView: X.509 Certificate, PEM & Keystore Viewer
+# CertView: Certificate Viewer for X.509, PEM & Keystore
 
 [![GitHub stars](https://img.shields.io/github/stars/JuanTorchia/certificate-viewer-open-vscode?style=social)](https://github.com/JuanTorchia/certificate-viewer-open-vscode)
 [![CI](https://github.com/JuanTorchia/certificate-viewer-open-vscode/actions/workflows/publish.yml/badge.svg)](https://github.com/JuanTorchia/certificate-viewer-open-vscode/actions/workflows/publish.yml)
