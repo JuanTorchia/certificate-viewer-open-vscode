@@ -4,7 +4,7 @@ import { CertificateInfo, getCertificateStatus, getExpiryDescription } from "../
 import { getCertDisplayName } from "../utils/formatters";
 import { KeyInfo } from "../parsers/keyParser";
 import { LintWorkerClient } from "../parsers/lintWorkerClient";
-import { MAX_INPUT_BYTES } from "../parsers/limits";
+import { maxInputBytesFor } from "../parsers/limits";
 import { ParsedDocumentCache } from "../parsers/parsedDocumentCache";
 import { isKeystoreFile } from "../parsers/keystoreDocument";
 import { CertEditorProvider } from "./certEditorProvider";
@@ -167,10 +167,11 @@ export class CertTreeProvider implements vscode.TreeDataProvider<CertTreeItem> {
       }
 
       const stat = await vscode.workspace.fs.stat(uri);
-      if (stat.size > MAX_INPUT_BYTES) {
+      const maximum = maxInputBytesFor(uri.fsPath);
+      if (stat.size > maximum) {
         const item = new CertTreeItem("File too large to parse", vscode.TreeItemCollapsibleState.None, "field");
         item.iconPath = new vscode.ThemeIcon("warning");
-        item.tooltip = `CertView limit is ${MAX_INPUT_BYTES} bytes.`;
+        item.tooltip = `CertView limit is ${maximum} bytes.`;
         return [item];
       }
       const parsed = this.parsedDocumentCache
@@ -284,6 +285,7 @@ export class CertTreeProvider implements vscode.TreeDataProvider<CertTreeItem> {
       ["Curve", key.curve],
       ["Public Exponent", key.publicExponent],
       ["Encrypted", key.encrypted ? "Yes" : undefined],
+      ["Fingerprint", key.fingerprint],
       ["SPKI SHA-256", key.spkiFingerprints ? `${key.spkiFingerprints.sha256.slice(0, 24)}...` : undefined],
     ];
 

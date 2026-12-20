@@ -3,6 +3,9 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import * as vscode from "vscode";
+import { MAX_CRL_INPUT_BYTES } from "../../parsers/limits";
+import { largeCrl } from "../crlFixtures";
+import { writePrivateKeyFixtures } from "../nonX509KeyFixtures";
 
 const FIXTURES = path.resolve(__dirname, "../fixtures/certs");
 const uri = (f: string): vscode.Uri => vscode.Uri.file(path.join(FIXTURES, f));
@@ -101,6 +104,31 @@ suite("CertView diagnostics", () => {
       diagnostics.some(d => d.source === "CertView" && /expired/i.test(d.message)),
       `Expected CertView expired diagnostic, got: ${diagnostics.map(d => d.message).join(" | ")}`
     );
+    await exec("workbench.action.closeAllEditors");
+  });
+
+  test("SSH, PGP, minisign and WireGuard keys opened as text publish no errors", async () => {
+    const publicKeys = path.join(FIXTURES, "non-x509");
+    const generated = writePrivateKeyFixtures(publicKeys);
+    const files = [publicKeys, generated].flatMap(dir => fs.readdirSync(dir).map(file => path.join(dir, file)));
+    assert.strictEqual(files.length, 12);
+    for (const file of files) {
+      const target = vscode.Uri.file(file);
+      await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(target));
+      await new Promise(r => setTimeout(r, 400));
+      assert.deepStrictEqual(vscode.languages.getDiagnostics(target).map(d => d.message), [], file);
+    }
+    await exec("workbench.action.closeAllEditors");
+  });
+
+  test("a CRL larger than 5 MB opens without an error and one over the CRL limit is refused", async () => {
+    fs.writeFileSync(path.join(tempRoot, "large.crl"), largeCrl(180_000));
+    fs.writeFileSync(path.join(tempRoot, "too-large.crl"), Buffer.alloc(MAX_CRL_INPUT_BYTES + 1, 0x30));
+    await exec("vscode.openWith", tempUri("large.crl"), "certview.certEditor");
+    await exec("vscode.openWith", tempUri("too-large.crl"), "certview.certEditor");
+    await new Promise(r => setTimeout(r, 3000));
+    assert.deepStrictEqual(vscode.languages.getDiagnostics(tempUri("large.crl")).map(d => d.message), []);
+    assert.ok(vscode.languages.getDiagnostics(tempUri("too-large.crl")).some(d => /limit is 20971520 bytes/.test(d.message)));
     await exec("workbench.action.closeAllEditors");
   });
 });
