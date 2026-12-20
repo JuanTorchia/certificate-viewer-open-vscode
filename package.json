@@ -1,8 +1,8 @@
 {
   "name": "certview",
-  "displayName": "CertView: X.509 Certificate, PEM & Keystore Viewer",
+  "displayName": "CertView: Certificate Viewer for X.509, PEM & Keystore",
   "description": "X.509 certificate viewer and linter for PEM, DER, CSR, CRL, PKCS#12 and JKS keystores, with hover, Problems panel validation and cert-manager YAML completion. Works locally, no telemetry.",
-  "version": "0.16.5",
+  "version": "0.16.6",
   "publisher": "gmm",
   "license": "MIT",
   "packageManager": "pnpm@9.15.9",
