@@ -53,6 +53,11 @@ ignored packaging option; the pre-release state is carried by the VSIX marker.
 The workflow intentionally omits the ignored flag and publishes the artifact
 created by the official VS Code packager.
 
+When both listings are available, record the candidate commit and UTC start
+time in the stable release PR. Promotion follows the cadence and 72-hour window
+in [`RELEASING.md`](../RELEASING.md). A later code, dependency, build, or
+packaging change requires a new beta and restarts the window.
+
 Retries are safe: both publishers use `--skip-duplicate`. Because the two
 registries are independent, a run can publish to one and fail on the other;
 rerun the same version after fixing authentication or availability. Never
@@ -76,17 +81,18 @@ Replace the example with the beta version announced by the maintainer. Do not
 install a Marketplace VSIX into an editor whose terms require Open VSX; use the
 Open VSX listing.
 
-## Stable releases are unchanged
+## Stable promotion
 
-Monday releases continue through the existing release PR, numeric `vX.Y.Z`
-tag, `publish.yml` Marketplace job, and the stable job in
-`publish-openvsx.yml`. A beta dispatch creates no tag, so it cannot activate
-either stable tag path. Manual Open VSX backfills remain available by choosing
-`stable-backfill` and supplying an existing stable tag.
+At most one stable release is promoted per week, on Monday, after the candidate
+meets the requirements in [`RELEASING.md`](../RELEASING.md). Promotion uses the
+release PR, numeric `vX.Y.Z` tag, `publish.yml` Marketplace job, and the stable
+job in `publish-openvsx.yml`. A beta dispatch creates no tag, so it cannot
+activate either stable tag path. Manual Open VSX backfills remain available by
+choosing `stable-backfill` and supplying an existing stable tag.
 
 ## Primary references
 
-- [VS Code: Publishing Extensions — Pre-release extensions](https://code.visualstudio.com/api/working-with-extensions/publishing-extension#prerelease-extensions)
+- [VS Code: Publishing Extensions, pre-release extensions](https://code.visualstudio.com/api/working-with-extensions/publishing-extension#prerelease-extensions)
 - [VS Code: install a pre-release extension](https://code.visualstudio.com/docs/configure/extensions/extension-marketplace#_install-a-prerelease-extension-version)
 - [Open VSX CLI README](https://github.com/eclipse-openvsx/openvsx/blob/main/cli/README.md)
 - [Open VSX CLI 1.2.0 source: `--pre-release`](https://github.com/eclipse-openvsx/openvsx/blob/f3e479eeca62fbea62ff01363e5aeedc02cd98d3/cli/src/main.ts#L57)
