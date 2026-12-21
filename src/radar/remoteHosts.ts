@@ -230,7 +230,8 @@ export class RemoteHostsController implements vscode.Disposable {
     controller.status.tooltip = "CertView: Scan hosts";
     void vscodeRuntime.workspace.findFiles(`**/${REMOTE_HOSTS_FILE}`, "**/node_modules/**", 20).then(async uris => {
       await Promise.all(uris.map(uri => controller.validateUri(uri)));
-      if (uris.length && vscodeRuntime.workspace.getConfiguration("certview.remoteHosts").get<boolean>("scanOnStartup", false)) void controller.scan(uris[0]);
+      // Outbound TLS connections to hosts listed by the workspace need Workspace Trust; the explicit command stays available.
+      if (uris.length && vscodeRuntime.workspace.isTrusted && vscodeRuntime.workspace.getConfiguration("certview.remoteHosts").get<boolean>("scanOnStartup", false)) void controller.scan(uris[0]);
     });
     return controller;
   }

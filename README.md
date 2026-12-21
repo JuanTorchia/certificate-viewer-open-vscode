@@ -173,7 +173,8 @@ Remote scans use a configurable timeout and parallel limit (10 seconds and four
 connections by default). They are direct and send only the TLS handshake: no
 HTTP, proxy negotiation, STARTTLS, revocation lookup, telemetry, or other
 application data is sent. `certview.remoteHosts.scanOnStartup` optionally
-rescans when the workspace opens and is disabled by default.
+rescans when the workspace opens and is disabled by default; it never runs in an
+untrusted workspace.
 
 ## Certificate chains
 
@@ -411,6 +412,7 @@ Confirm VS Code 1.85+, record the CertView version and OS, and reproduce with a 
 - Algorithm support is runtime-dependent. CertView displays algorithms that Node.js can parse from X.509 SubjectPublicKeyInfo, PKCS#8, SPKI, or JWK inputs. RSA, RSA-PSS, EC, Ed25519, Ed448, ML-DSA, ML-KEM and SLH-DSA keys are covered by tests, and the unit suite also runs inside VS Code's Electron runtime in CI.
 - The key viewer and bundle review detect encrypted private-key files without decrypting or prompting. The explicitly invoked keystore manager prompts only for the keystore/entry operations the user selected.
 - The PEM bundle review reads at most one same-named sibling file (subject to the 5 MiB limit), compares public keys only, and never displays or copies private key material.
+- CertView works in [Restricted Mode](https://code.visualstudio.com/docs/editing/workspaces/workspace-trust): viewing, diagnostics, the Certificate Radar and explicit commands stay available, and the startup host scan of `certview-hosts.yaml` is skipped until you trust the workspace.
 - Lint, SC-081 and point-in-time revocation findings are advisory. They do not establish certificate trust, complete WebPKI compliance, RFC 5280 path validation, FIPS compliance, Common Criteria conformance, or organizational policy compliance.
 
 ## JKS and PKCS#12 management

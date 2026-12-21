@@ -2,6 +2,16 @@
 
 All notable changes to CertView are documented here.
 
+## 0.16.8 - 2026-12-21
+
+### Fixed
+
+- CertView no longer turns off in Restricted Mode. VS Code disabled the whole extension in an untrusted workspace because it did not declare Workspace Trust support, so a repository opened without trusting it showed no viewer, Problems entries or Certificates explorer. CertView now supports untrusted workspaces in limited mode: everything works except the startup scan of `certview-hosts.yaml`, which makes outbound TLS connections and waits until the workspace is trusted. A workspace's own `certview.remoteHosts.scanOnStartup` value is ignored until then. **Scan Hosts** and the revocation checks only run when you invoke them.
+
+### Tests
+
+- The manifest declares limited Workspace Trust support with the restricted setting, and the startup host scan runs only when `workspace.isTrusted` is true. Checked by installing the VSIX in VS Code 1.151.1 with Workspace Trust on: the previous release is disabled in an untrusted folder, this one activates and opens no connection to the listed host, and the trusted folder still scans it.
+
 ## 0.16.7 - 2026-12-20
 
 ### Fixed
