@@ -2,7 +2,7 @@
   "name": "certview",
   "displayName": "CertView: Certificate Viewer for X.509, PEM & Keystore",
   "description": "X.509 certificate viewer and linter for PEM, DER, CSR, CRL, PKCS#12 and JKS keystores, with hover, Problems panel validation and cert-manager YAML completion. Works locally, no telemetry.",
-  "version": "0.16.7",
+  "version": "0.16.8",
   "publisher": "gmm",
   "license": "MIT",
   "packageManager": "pnpm@9.15.9",
@@ -69,6 +69,15 @@
     "redhat.vscode-yaml"
   ],
   "main": "./out/extension.js",
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "In untrusted workspaces CertView does not scan certview-hosts.yaml when the workspace opens. Viewing, diagnostics and on-demand checks stay available.",
+      "restrictedConfigurations": [
+        "certview.remoteHosts.scanOnStartup"
+      ]
+    }
+  },
   "contributes": {
     "commands": [
       {
