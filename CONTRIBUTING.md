@@ -186,6 +186,12 @@ Publishing uses no long-lived secrets:
 - **VS Code Marketplace** (`publish.yml`, job `Publish to Marketplace`): `azure/login` with GitHub OIDC into a Microsoft Entra app, then `vsce publish --azure-credential`. The app's federated credential trusts only the `marketplace` environment of this repository, and that environment only allows `main` and `v*` tags. `AZURE_CLIENT_ID` and `AZURE_TENANT_ID` are environment variables, not secrets. `marketplace-auth-check.yml` (manual) verifies publisher access without publishing.
 - **Open VSX** (`publish-openvsx.yml`): `ovsx publish --trusted-publishing`, with Open VSX trusted publishing configured for this repository and workflow. Run it manually with an existing tag to backfill a version.
 
+Pre-releases use the explicit manual path documented in
+[`docs/pre-release-channel.md`](docs/pre-release-channel.md). It accepts only a
+numeric version in the next odd minor lane, runs only from `main`, requires the
+literal confirmation `publish-pre-release`, and publishes no tag or GitHub
+release. Stable tag publication remains unchanged.
+
 Rotation: there is nothing to rotate on the GitHub side. If the Entra app or its federated credential is recreated, update `AZURE_CLIENT_ID` / `AZURE_TENANT_ID` in the `marketplace` environment and run `marketplace-auth-check.yml`; the Entra identity must stay a member of the `gmm` publisher.
 
 Rollback: a published version cannot be replaced. Fix forward with a new patch tag, or unpublish the version from the Marketplace publisher portal and the Open VSX namespace page. If Entra authentication breaks, publish from a local `vsce package` VSIX through the Marketplace portal while the federated credential is repaired; do not reintroduce a repository PAT.

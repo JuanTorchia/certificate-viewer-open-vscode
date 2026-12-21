@@ -1,16 +1,34 @@
-name: Publish to Open VSX
+name: Publish to Open VSX / beta channel
 
 # Separate from the Marketplace workflow so an Open VSX outage never blocks a
-# Marketplace release. Manual runs publish an existing tag (backfills).
+# stable Marketplace release. Manual runs either backfill an existing stable tag
+# to Open VSX or publish one explicitly confirmed beta artifact to both registries.
 on:
   push:
     tags:
       - "v*"
   workflow_dispatch:
     inputs:
+      channel:
+        description: Publication path
+        required: true
+        default: stable-backfill
+        type: choice
+        options:
+          - stable-backfill
+          - beta
       tag:
         description: Existing release tag to publish (for example v0.5.0)
-        required: true
+        required: false
+        type: string
+      version:
+        description: Beta version without a suffix (for example 0.17.0)
+        required: false
+        type: string
+      confirmation:
+        description: Type publish-pre-release to publish a beta
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -19,8 +37,20 @@ permissions:
 
 jobs:
   publish:
+    name: Publish stable to Open VSX
+    if: github.event_name == 'push' || inputs.channel == 'stable-backfill'
     runs-on: ubuntu-latest
     steps:
+      - name: Validate stable backfill input
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "tag must name an existing stable release such as v0.16.8" >&2
+            exit 1
+          fi
+
       - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.tag || github.ref }}
@@ -50,3 +80,128 @@ jobs:
 
       - name: Publish
         run: npx --yes ovsx@1.2.0 publish --trusted-publishing --packagePath ./*.vsix --skip-duplicate
+
+  build-prerelease:
+    name: Validate and build beta VSIX
+    if: github.event_name == 'workflow_dispatch' && inputs.channel == 'beta'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Guard beta publication
+        env:
+          BETA_VERSION: ${{ inputs.version }}
+          CONFIRMATION: ${{ inputs.confirmation }}
+        run: |
+          if [[ "$GITHUB_REF" != "refs/heads/main" ]]; then
+            echo "Beta publication must be dispatched from main; got $GITHUB_REF" >&2
+            exit 1
+          fi
+          if [[ "$CONFIRMATION" != "publish-pre-release" ]]; then
+            echo "confirmation must be exactly publish-pre-release" >&2
+            exit 1
+          fi
+          if [[ -z "$BETA_VERSION" ]]; then
+            echo "version is required for a beta publication" >&2
+            exit 1
+          fi
+
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6.0.9
+        with:
+          version: 9.15.9
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Compile, lint and test
+        run: |
+          pnpm compile
+          pnpm lint
+          node ./out/test/unit/index.js
+          pnpm docs:settings:check
+          pnpm marketplace:audit
+
+      - name: Prepare beta version
+        env:
+          BETA_VERSION: ${{ inputs.version }}
+        run: node scripts/prepare-prerelease.cjs "$BETA_VERSION" --write
+
+      - name: Package pre-release VSIX
+        env:
+          BETA_VERSION: ${{ inputs.version }}
+        run: pnpm exec vsce package --pre-release --no-dependencies --out "certview-${BETA_VERSION}-pre-release.vsix"
+
+      - name: Verify pre-release metadata and contents
+        env:
+          BETA_VERSION: ${{ inputs.version }}
+        run: |
+          vsix="certview-${BETA_VERSION}-pre-release.vsix"
+          packaged_version="$(unzip -p "$vsix" extension/package.json | node -e "let input=''; process.stdin.on('data', c => input += c); process.stdin.on('end', () => process.stdout.write(JSON.parse(input).version));")"
+          if [[ "$packaged_version" != "$BETA_VERSION" ]]; then
+            echo "VSIX version is $packaged_version, expected $BETA_VERSION" >&2
+            exit 1
+          fi
+          if ! unzip -p "$vsix" extension.vsixmanifest | grep -q 'Id="Microsoft.VisualStudio.Code.PreRelease" Value="true"'; then
+            echo "VSIX is missing the official pre-release marker" >&2
+            exit 1
+          fi
+          pnpm package:audit
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: certview-prerelease-${{ inputs.version }}
+          path: certview-${{ inputs.version }}-pre-release.vsix
+          if-no-files-found: error
+          retention-days: 14
+
+  publish-prerelease-marketplace:
+    name: Publish beta to VS Code Marketplace
+    needs: build-prerelease
+    runs-on: ubuntu-latest
+    environment: marketplace
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: certview-prerelease-${{ inputs.version }}
+          path: dist
+
+      - name: Sign in to Microsoft Entra
+        uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          allow-no-subscriptions: true
+
+      - name: Publish pre-release
+        run: npx --yes @vscode/vsce@4.1.1 publish --pre-release --azure-credential --packagePath "dist/certview-${{ inputs.version }}-pre-release.vsix" --skip-duplicate
+
+  publish-prerelease-openvsx:
+    name: Publish beta to Open VSX
+    needs: build-prerelease
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: certview-prerelease-${{ inputs.version }}
+          path: dist
+
+      # ovsx --pre-release is a packaging option. The downloaded VSIX is already
+      # marked by vsce, so passing that flag here would be ignored by ovsx.
+      - name: Publish pre-release artifact
+        run: npx --yes ovsx@1.2.0 publish "dist/certview-${{ inputs.version }}-pre-release.vsix" --trusted-publishing --skip-duplicate
