@@ -27,6 +27,11 @@ Think of it as `openssl x509 -text -noout`, `openssl req -text` and `openssl crl
 
 Or search for **CertView** in the Extensions view, then open any supported certificate file.
 
+Want to test an upcoming change? See [how to opt into the CertView beta and
+return to stable](docs/pre-release-channel.md#install-or-leave-the-beta). A beta
+is published only when there is a change ready to test; it may not always be
+available.
+
 Local files are inspected offline, CertView does not include telemetry, and it never uploads certificate or key material. Network access is limited to TLS handshakes you start or explicitly enable; no application data is sent.
 
 Open source on GitHub. If it helps you, a [star](https://github.com/JuanTorchia/certificate-viewer-open-vscode) helps others find it.

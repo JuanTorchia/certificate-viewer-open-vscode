@@ -421,7 +421,7 @@
     "package": "vsce package --no-dependencies",
     "package:contents": "vsce ls --no-dependencies",
     "package:audit": "node scripts/audit-vsix-contents.js",
-    "marketplace:audit": "node scripts/audit-marketplace-readiness.js",
+    "marketplace:audit": "node scripts/audit-marketplace-readiness.js && node scripts/check-prerelease-policy.cjs",
     "docs:settings": "node scripts/generate-settings-table.cjs",
     "docs:settings:check": "node scripts/generate-settings-table.cjs --check",
     "package:ci": "npm run marketplace:audit && npm run package && npm run package:audit"
