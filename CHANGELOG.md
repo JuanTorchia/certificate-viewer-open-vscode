@@ -7,6 +7,7 @@ All notable changes to CertView are documented here.
 ### Changed
 
 - Added an explicit, manual beta publication path for the VS Code Marketplace and Open VSX. It uses each registry's supported pre-release mechanism, the existing OIDC identities, an odd-minor numeric version lane, artifact metadata checks and a confirmation guard without changing stable tag releases. Maintainer and opt-in instructions are in `docs/pre-release-channel.md`.
+- Documented the public release policy and its evidence: changes accumulate on `main`, stable releases are limited to Mondays and at most one per week, and promotion requires the same candidate code to spend at least 72 hours in both opt-in pre-release channels with green CI and no known regressions. The window restarts after candidate code changes, with bypasses limited to a CVE fix or critical crash.
 
 ## 0.16.8 - 2026-12-21
 

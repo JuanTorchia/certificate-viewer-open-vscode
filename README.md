@@ -40,6 +40,25 @@ Built and maintained by [Juan Torchia](https://github.com/JuanTorchia) as part o
 
 Need help with this in your team's workflow? See [how to work with GMM](https://gmmhub.net/work-with-gmm?utm_source=extension-readme&utm_medium=listing&utm_campaign=listing-links-202611&utm_content=certview-vscode-work).
 
+## Quality and release cadence
+
+Changes accumulate on `main` instead of being published immediately. Stable
+releases are limited to one per week, on Mondays. A candidate is promoted only
+after the same code has spent at least 72 hours in the opt-in pre-release
+channel for both the VS Code Marketplace and Open VSX, with
+[CI](https://github.com/JuanTorchia/certificate-viewer-open-vscode/actions/workflows/publish.yml)
+green and no reported regressions. A later code, dependency, build, or packaging
+change restarts that window. Only a CVE fix or a critical crash may bypass it,
+and the release record must state why.
+
+The [release policy and verification commands](RELEASING.md) describe the
+promotion record and link each gate to its implementation. You can also inspect
+the [current `Unreleased` changes](CHANGELOG.md#unreleased),
+[workflow history](https://github.com/JuanTorchia/certificate-viewer-open-vscode/actions),
+[published releases](https://github.com/JuanTorchia/certificate-viewer-open-vscode/releases),
+[contribution checks](CONTRIBUTING.md#before-opening-a-pr), and
+[private vulnerability reporting policy](SECURITY.md#reporting-a-vulnerability).
+
 ![Expiry warning banner](https://raw.githubusercontent.com/JuanTorchia/certificate-viewer-open-vscode/main/images/preview-expiry-warning.png)
 
 ## What it does
