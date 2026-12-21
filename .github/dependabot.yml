@@ -20,6 +20,11 @@ updates:
       - dependency-name: "@types/node"
         versions:
           - ">=19.0.0"
+      # mocha 12 is ESM-only and requires Node >=20.19; the integration
+      # tests run inside the VS Code 1.85 extension host (Node 18).
+      - dependency-name: "mocha"
+        versions:
+          - ">=12.0.0"
     groups:
       production-dependencies:
         dependency-type: "production"
