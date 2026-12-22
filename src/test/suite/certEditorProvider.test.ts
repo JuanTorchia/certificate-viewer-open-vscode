@@ -111,12 +111,26 @@ suite("CertView diagnostics", () => {
     const publicKeys = path.join(FIXTURES, "non-x509");
     const generated = writePrivateKeyFixtures(publicKeys);
     const files = [publicKeys, generated].flatMap(dir => fs.readdirSync(dir).map(file => path.join(dir, file)));
-    assert.strictEqual(files.length, 12);
+    assert.strictEqual(files.length, 13);
     for (const file of files) {
       const target = vscode.Uri.file(file);
       await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(target));
       await new Promise(r => setTimeout(r, 400));
       assert.deepStrictEqual(vscode.languages.getDiagnostics(target).map(d => d.message), [], file);
+    }
+    await exec("workbench.action.closeAllEditors");
+  });
+
+  test("DH, DSA and EC parameter files publish no errors as text or in the viewer", async () => {
+    const dir = path.join(FIXTURES, "parameters");
+    for (const file of fs.readdirSync(dir)) {
+      const target = vscode.Uri.file(path.join(dir, file));
+      await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(target));
+      await new Promise(r => setTimeout(r, 400));
+      assert.deepStrictEqual(vscode.languages.getDiagnostics(target).map(d => d.message), [], `${file} as text`);
+      await exec("vscode.openWith", target, "certview.certEditor");
+      await new Promise(r => setTimeout(r, 400));
+      assert.deepStrictEqual(vscode.languages.getDiagnostics(target).map(d => d.message), [], `${file} in the viewer`);
     }
     await exec("workbench.action.closeAllEditors");
   });

@@ -307,7 +307,7 @@ The tools never overwrite a file: when `name.pem` exists they write `name-2.pem`
 
 | Extension | Format |
 | --- | --- |
-| `.pem` | PEM — single certificate, certificate chain, public key, private key, or mixed certificate/key bundle |
+| `.pem` | PEM — single certificate, certificate chain, public key, private key (including OpenSSH), mixed certificate/key bundle, or DH/DSA/EC parameters |
 | `.cer` `.crt` | DER or PEM certificate |
 | `.der` | DER binary certificate, with DER SPKI/PKCS#8 key fallback |
 | `.p7b` `.p7c` `.p7` | PKCS#7 / CMS certificate bundle, DER or BER (indefinite length), PEM labels `PKCS7`, `CMS`, `PKCS #7 SIGNED DATA` and `CERTIFICATE CHAIN` |

@@ -194,6 +194,14 @@ export class CertTreeProvider implements vscode.TreeDataProvider<CertTreeItem> {
         return this.keyItems(parsed.items);
       }
 
+      if (parsed.type === "parameters") {
+        return parsed.items.map(({ display }) => {
+          const item = new CertTreeItem(display, vscode.TreeItemCollapsibleState.None, "field");
+          item.iconPath = new vscode.ThemeIcon("info");
+          return item;
+        });
+      }
+
       if (parsed.type === "bundle") {
         return [
           ...parsed.certificates.map((cert, idx) => this.certItem(cert, parsed.certificates.length, idx)),

@@ -161,6 +161,8 @@ function buildPayload(doc: ParsedDocument, warningDays: number, revocation?: Rev
       return { type: "crl", crl: { issuer: doc.issuer, thisUpdate: doc.thisUpdate, nextUpdate: doc.nextUpdate, revokedCount: doc.revokedCount, signatureAlgorithm: doc.signatureAlgorithm, crlNumber: doc.crlNumber, authorityKeyIdentifier: doc.authorityKeyIdentifier, fingerprints: doc.fingerprints } };
     case "keys":
       return { type: "keys", keys: doc.items };
+    case "parameters":
+      return { type: "parameters", parameters: doc.items };
     case "error":
       return { type: "error", message: doc.message, detail: doc.detail ?? "" };
   }
