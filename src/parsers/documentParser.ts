@@ -7,6 +7,7 @@ import { CertificateInfo } from "../models/certificate";
 import { extractCertsFromPkcs7 } from "./pkcs7Parser";
 import { parseCsrDer, parseCsrFile } from "./csrParser";
 import { parseKeyFile, parseKeyPemBlocks } from "./keyParser";
+import { parseKeyParameters } from "./keyParameters";
 import { parseNonX509Keys } from "./nonX509Keys";
 import { ParsedDocument } from "../models/parsedDocument";
 import { assertWithinInputLimit, maxInputBytesFor } from "./limits";
@@ -73,6 +74,12 @@ export function parseDocument(raw: Uint8Array, filename: string): ParsedDocument
       if (hasCertificates) {
         return { type: "certificates", ...readCertificates(text, "items") };
       }
+
+      const nonX509Keys = parseNonX509Keys(text, filename);
+      if (nonX509Keys) return { type: "keys", items: nonX509Keys };
+
+      const parameters = parseKeyParameters(blocks);
+      if (parameters) return { type: "parameters", items: parameters };
 
       if (hasKeys) {
         return { type: "keys", items: parseKeyFile(raw, filename) };

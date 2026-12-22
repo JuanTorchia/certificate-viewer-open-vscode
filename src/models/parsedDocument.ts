@@ -54,6 +54,17 @@ export interface KeyDocument {
   items: KeyInfo[];
 }
 
+export interface KeyParameters {
+  algorithm: "DH" | "DSA" | "EC";
+  display: string;
+}
+
+/** A file with only DH, DSA or EC parameters, e.g. nginx's dhparam.pem: nothing to inspect, but not an error. */
+export interface ParametersDocument {
+  type: "parameters";
+  items: KeyParameters[];
+}
+
 export interface BundleDocument {
   type: "bundle";
   certificates: CertificateInfo[];
@@ -67,4 +78,5 @@ export type ParsedDocument =
   | CsrDocument
   | CrlDocument
   | KeyDocument
+  | ParametersDocument
   | ErrorDocument;

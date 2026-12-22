@@ -3,6 +3,7 @@ import * as path from "path";
 import * as vscode from "vscode";
 import { CertTreeProvider, CertTreeItem } from "../../providers/certTreeProvider";
 import { LintWorkerClient } from "../../parsers/lintWorkerClient";
+import { writePrivateKeyFixtures } from "../nonX509KeyFixtures";
 
 const FIXTURES = path.resolve(__dirname, "../fixtures/certs");
 const CERT_FIXTURES = {
@@ -159,6 +160,16 @@ suite("CertTreeProvider — getCertsFromFile", () => {
     const children = await provider.getChildren(fileItem);
     assert.strictEqual(children.length, 1);
     assert.ok(children[0].label?.toString().includes("Revocation List"));
+  });
+
+  test("OpenSSH key and DH parameters saved as .pem — no error icon", async () => {
+    const generated = writePrivateKeyFixtures(path.join(FIXTURES, "non-x509"));
+    const childrenOf = (file: string): Promise<CertTreeItem[]> => provider.getChildren(
+      new CertTreeItem(path.basename(file), vscode.TreeItemCollapsibleState.Collapsed, "file", vscode.Uri.file(file))
+    );
+    const summary = (items: CertTreeItem[]): unknown[] => items.map(item => [item.label?.toString(), (item.iconPath as vscode.ThemeIcon).id]);
+    assert.deepStrictEqual(summary(await childrenOf(path.join(generated, "id_ed25519.pem"))), [["Ed25519 private key", "key"]]);
+    assert.deepStrictEqual(summary(await childrenOf(path.join(FIXTURES, "parameters", "dhparam.pem"))), [["DH parameters, 2048 bit", "info"]]);
   });
 
   test("Keystore files (PKCS#12) return an informational item instead of a parse error", async () => {

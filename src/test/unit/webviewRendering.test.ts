@@ -125,6 +125,13 @@ suite("webview rendering safety", () => {
     assert.ok(html.includes("SHA256:b6fOeTFE3FEyeuJkMU3CWwBx8bCo8ovzri/SpEWsBlA"));
   });
 
+  test("shows key parameters without an error card", () => {
+    const html = renderWebview({ type: "parameters", parameters: [{ algorithm: "DH", display: "DH parameters, 2048 bit" }] });
+
+    assert.ok(html.includes("DH parameters, 2048 bit"), html);
+    assert.ok(!html.includes("error-card"), html);
+  });
+
   test("restores the selected certificate tab from webview state", () => {
     const payload = certificateTabsPayload();
     const firstRun = runWebview(payload);

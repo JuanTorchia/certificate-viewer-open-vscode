@@ -574,6 +574,15 @@
     wireActions(targetId);
   }
 
+  function renderParameters(parameters) {
+    setContent('app', parameters.map(function (p) {
+      return [
+        element('div', { class: 'badge-type' }, p.algorithm + ' PARAMETERS'),
+        element('div', { class: 'banner info' }, p.display + '. This file holds no certificate or key.')
+      ];
+    }));
+  }
+
   function wireActions(targetId, onTab) {
     var root = document.getElementById(targetId);
     if (!root || root.dataset.actionsWired === 'true') return;
@@ -701,6 +710,7 @@
     case 'csr': renderCsrs(doc.csrs); break;
     case 'crl': renderCrl(doc.crl); break;
     case 'keys': renderKeys(doc.keys); break;
+    case 'parameters': renderParameters(doc.parameters); break;
     case 'error': renderError(doc.message, doc.detail); break;
     default: renderError('Unknown document type', '');
   }

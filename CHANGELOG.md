@@ -4,6 +4,10 @@ All notable changes to CertView are documented here.
 
 ## Unreleased
 
+### Fixed
+
+- A `.pem` file without a certificate is no longer reported as broken. OpenSSH private keys saved as `.pem` show their type, size and `SHA256:` fingerprint, like the same file saved as `.key`, instead of `DECODER routines::unsupported`. Files that hold only DH, DSA or EC parameters (`openssl dhparam`, `dsaparam`, `ecparam`) show the parameter size or curve instead of `No CERTIFICATE blocks found in the file.` Neither adds an error to the Problems panel or an error icon to the Certificates explorer.
+
 ### Changed
 
 - Added an explicit, manual beta publication path for the VS Code Marketplace and Open VSX. It uses each registry's supported pre-release mechanism, the existing OIDC identities, an odd-minor numeric version lane, artifact metadata checks and a confirmation guard without changing stable tag releases. Maintainer and opt-in instructions are in `docs/pre-release-channel.md`.

@@ -40,6 +40,7 @@ export function writePrivateKeyFixtures(publicKeyFixtures: string): string {
   const minisignSecret = Buffer.concat([Buffer.from("EdScB2", "latin1"), crypto.randomBytes(152)]);
   const files: Record<string, string> = {
     "id_ed25519.key": openSshPrivateKey(ed25519, false),
+    "id_ed25519.pem": openSshPrivateKey(ed25519, false),
     "id_ed25519-encrypted.key": openSshPrivateKey(ed25519, true),
     "minisign.key": `untrusted comment: minisign encrypted secret key\n${minisignSecret.toString("base64")}\n`,
     "wireguard.key": `${crypto.randomBytes(32).toString("base64")}\n`,

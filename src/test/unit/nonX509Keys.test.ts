@@ -20,7 +20,7 @@ function keysOf(file: string): KeyInfo[] {
 suite("parseDocument — SSH, PGP, minisign and WireGuard keys", () => {
   test("every non-X.509 key fixture opens without an error", () => {
     const files = [...fs.readdirSync(NON_X509_FIXTURES), ...fs.readdirSync(GENERATED)];
-    assert.strictEqual(files.length, 12);
+    assert.strictEqual(files.length, 13);
     for (const file of files) assert.ok(keysOf(file).length > 0, file);
   });
 
@@ -59,6 +59,10 @@ suite("parseDocument — SSH, PGP, minisign and WireGuard keys", () => {
     assert.strictEqual(key.algorithm, "Ed25519");
     assert.strictEqual(key.encrypted, undefined);
     assert.strictEqual(key.fingerprint, ED25519_FINGERPRINT);
+  });
+
+  test("OpenSSH private key saved as .pem opens like the .key file", () => {
+    assert.deepStrictEqual(keysOf("id_ed25519.pem"), keysOf("id_ed25519.key"));
   });
 
   test("encrypted OpenSSH private key is reported as encrypted", () => {
