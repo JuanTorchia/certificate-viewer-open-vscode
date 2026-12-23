@@ -1,0 +1,28 @@
+setupAgentStartupPolicy: wait-for-setup
+
+scripts:
+  setup: pnpm install --frozen-lockfile
+  archive: rm -rf out build .vscode-test *.vsix
+
+commands:
+  - name: Compile
+    command: pnpm compile
+    description: Compile TypeScript sources and copy test fixtures
+  - name: Watch
+    command: pnpm watch
+    description: Watch TypeScript sources and recompile on changes
+  - name: Bundle
+    command: pnpm bundle
+    description: Clean out/ and bundle extension and lint worker with esbuild
+  - name: Lint
+    command: pnpm lint
+    description: Run ESLint on TypeScript sources
+  - name: Unit Tests
+    command: pnpm test:unit
+    description: Compile and run unit tests without Electron
+  - name: Integration Tests
+    command: pnpm test
+    description: Run VS Code integration test suite
+  - name: Package Check
+    command: pnpm package:ci
+    description: Run Marketplace audit, build VSIX, and audit VSIX contents
