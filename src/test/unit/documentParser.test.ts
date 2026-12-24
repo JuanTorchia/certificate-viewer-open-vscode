@@ -134,6 +134,23 @@ suite("parseDocument — usuario abre .p7b", () => {
 
 // ── Escenario: usuario abre un .crl ──────────────────────────────────────────
 
+suite("parseDocument — PKCS#7 binario con extensión de certificado", () => {
+  for (const ext of [".cer", ".crt", ".der", ".pem"]) {
+    test(`DER y BER abren como ${ext} igual que como .p7b`, () => {
+      for (const file of ["bundle-der.p7b", "pkcs7/ber-signed.p7b"]) {
+        const raw = fs.readFileSync(path.join(FIXTURES, file));
+        const expected = parseDocument(raw, "bundle.p7b");
+        assert.strictEqual(expected.type === "certificates" && expected.items.length, 2);
+        assert.deepStrictEqual(parseDocument(raw, `bundle${ext}`), expected);
+      }
+    });
+  }
+
+  test("PKCS#7 truncado sigue siendo un error", () => {
+    assert.strictEqual(parseDocument(load("bundle-der.p7b").subarray(0, 400), "bundle.cer").type, "error");
+  });
+});
+
 suite("parseDocument — usuario abre .crl", () => {
   test("CRL devuelve type=crl (no certificates)", () => {
     const doc = parseDocument(load("test.crl"), "test.crl");
@@ -188,6 +205,39 @@ suite("parseDocument — usuario abre PEM con BOM (UTF-8)", () => {
       withBom.items[0].subject.commonName,
       withoutBom.items[0].subject.commonName
     );
+  });
+});
+
+// ── Escenario: PEM guardado con `>` en Windows PowerShell 5.1 (UTF-16 con BOM) ──
+
+suite("parseDocument — usuario abre PEM UTF-16", () => {
+  const utf16le = (text: string): Buffer => Buffer.from(`\uFEFF${text}`, "utf16le");
+  const utf16be = (text: string): Buffer => utf16le(text).swap16();
+  const encodings: Array<[string, (text: string) => Buffer]> = [["LE", utf16le], ["BE", utf16be]];
+
+  for (const [name, encode] of encodings) {
+    for (const ext of [".pem", ".cer", ".crt", ".der"]) {
+      test(`UTF-16${name} con BOM abre como ${ext} igual que en UTF-8`, () => {
+        const text = load("self-signed.pem").toString("utf8");
+        assert.deepStrictEqual(parseDocument(encode(text), `server${ext}`), parseDocument(Buffer.from(text), "server.pem"));
+      });
+    }
+
+    test(`cadena, PKCS#7 y llave pública en UTF-16${name}`, () => {
+      const chain = parseDocument(encode(load("chain.pem").toString("utf8")), "chain.pem");
+      assert.strictEqual(chain.type === "certificates" && chain.items.length, 2);
+      const pkcs7 = parseDocument(encode(load("bundle.p7b").toString("utf8")), "bundle.p7b");
+      assert.strictEqual(pkcs7.type === "certificates" && pkcs7.items.length, 2);
+      const key = parseDocument(encode(fs.readFileSync(path.join(FIXTURES, "non-x509/id_ed25519.pub"), "utf8")), "id_ed25519.pub");
+      assert.strictEqual(key.type, "keys");
+    });
+  }
+
+  test("texto UTF-16 truncado o sin PEM sigue siendo un error, no una excepción", () => {
+    const encoded = utf16le(load("self-signed.pem").toString("utf8"));
+    for (const raw of [encoded.subarray(0, 2), encoded.subarray(0, 401), utf16le("notes"), utf16be("notes").subarray(0, 5)]) {
+      assert.strictEqual(parseDocument(raw, "broken.pem").type, "error");
+    }
   });
 });
 

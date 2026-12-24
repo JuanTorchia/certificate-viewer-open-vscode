@@ -152,6 +152,7 @@ suite("Certificate Radar scanner", function () {
     const files: Record<string, Uint8Array> = {
       "file:///w/expired.pem": Buffer.from(selfSigned({ cn: "old.example.test", days: -1 })),
       "file:///w/chain.pem": Buffer.from(`${root}${leaf}${intermediate}`),
+      "file:///w/chain-utf16.pem": Buffer.from(`\uFEFF${root}${leaf}${intermediate}`, "utf16le"),
       "file:///w/ok.pem": Buffer.from(`${leaf}${intermediate}${root}`),
       "file:///w/huge.pem": Buffer.alloc(1),
     };
@@ -159,11 +160,12 @@ suite("Certificate Radar scanner", function () {
     assert.deepStrictEqual(result.files.map(entry => [entry.file.fsPath, entry.findings.map(f => f.kind)]), [
       ["/w/expired.pem", ["expired", "self-signed"]],
       ["/w/chain.pem", ["chain-order"]],
+      ["/w/chain-utf16.pem", ["chain-order"]],
     ]);
-    assert.strictEqual(result.scanned, 3);
+    assert.strictEqual(result.scanned, 4);
     assert.strictEqual(result.skippedLarge, 1);
-    assert.deepStrictEqual(summarizeRadar(result), { expired: 1, expiring: 0, total: 3 });
-    assert.strictEqual(describeRadarScan(result, 2000), "3 findings in 3 files · 1 skipped (larger than 5 MB) · scan limited to 2000 files");
+    assert.deepStrictEqual(summarizeRadar(result), { expired: 1, expiring: 0, total: 4 });
+    assert.strictEqual(describeRadarScan(result, 2000), "4 findings in 4 files · 1 skipped (larger than 5 MB) · scan limited to 2000 files");
   });
 
   test("reads keystores only with a remembered password and never prompts", async () => {

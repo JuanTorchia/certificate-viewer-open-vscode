@@ -308,8 +308,8 @@ The tools never overwrite a file: when `name.pem` exists they write `name-2.pem`
 | Extension | Format |
 | --- | --- |
 | `.pem` | PEM — single certificate, certificate chain, public key, private key (including OpenSSH), mixed certificate/key bundle, or DH/DSA/EC parameters |
-| `.cer` `.crt` | DER or PEM certificate |
-| `.der` | DER binary certificate, with DER SPKI/PKCS#8 key fallback |
+| `.cer` `.crt` | DER or PEM certificate, or binary PKCS#7 bundle |
+| `.der` | DER binary certificate, with DER SPKI/PKCS#8 key fallback, or binary PKCS#7 bundle |
 | `.p7b` `.p7c` `.p7` | PKCS#7 / CMS certificate bundle, DER or BER (indefinite length), PEM labels `PKCS7`, `CMS`, `PKCS #7 SIGNED DATA` and `CERTIFICATE CHAIN` |
 | `.crl` | Certificate Revocation List |
 | `.csr` | Certificate Signing Request (PKCS#10) |
@@ -317,6 +317,8 @@ The tools never overwrite a file: when `name.pem` exists they write `name-2.pem`
 | `.jks` `.jceks` `.keystore` | Java keystore (JKS or JCEKS, recognised by content; a `.keystore` that is PKCS#12 also opens) |
 | `.key` `.pub` | PEM or DER public keys and unencrypted private keys, plus encrypted private-key detection without decryption prompts; OpenSSH, RFC 4716, minisign, WireGuard and OpenPGP keys are recognised |
 | `.jwk` | JSON Web Key public keys |
+
+PEM text can be UTF-8 or UTF-16 with a byte order mark.
 
 Certificate-like files open in CertView by default. Key and JWK files stay text-first on normal open; use **Open With...** or **CertView: Open Certificate** when you want CertView to inspect them.
 

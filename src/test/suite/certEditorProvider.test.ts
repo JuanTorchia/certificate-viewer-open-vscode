@@ -135,6 +135,19 @@ suite("CertView diagnostics", () => {
     await exec("workbench.action.closeAllEditors");
   });
 
+  test("UTF-16 PEM and binary PKCS#7 saved as .cer open without a parse error", async () => {
+    const pem = fs.readFileSync(path.join(FIXTURES, "chain.pem"), "utf8");
+    fs.writeFileSync(path.join(tempRoot, "utf16.pem"), Buffer.from(`\uFEFF${pem}`, "utf16le"));
+    fs.copyFileSync(path.join(FIXTURES, "bundle-der.p7b"), path.join(tempRoot, "bundle.cer"));
+    for (const file of ["utf16.pem", "bundle.cer"]) {
+      await exec("vscode.openWith", tempUri(file), "certview.certEditor");
+      await new Promise(r => setTimeout(r, 1000));
+      const messages = vscode.languages.getDiagnostics(tempUri(file)).map(d => d.message);
+      assert.ok(!messages.some(m => /failed to parse|wrong tag|could not/i.test(m)), `${file}: ${messages.join(" | ")}`);
+    }
+    await exec("workbench.action.closeAllEditors");
+  });
+
   test("a CRL larger than 5 MB opens without an error and one over the CRL limit is refused", async () => {
     fs.writeFileSync(path.join(tempRoot, "large.crl"), largeCrl(180_000));
     fs.writeFileSync(path.join(tempRoot, "too-large.crl"), Buffer.alloc(MAX_CRL_INPUT_BYTES + 1, 0x30));

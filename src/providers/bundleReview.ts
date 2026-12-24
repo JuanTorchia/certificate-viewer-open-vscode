@@ -2,6 +2,7 @@ import * as path from "path";
 import * as vscode from "vscode";
 import { BundleFinding, BundleReview, CompanionFile, reviewPemBundle } from "../parsers/bundleReview";
 import { MAX_INPUT_BYTES } from "../parsers/limits";
+import { decodePemText } from "../parsers/pemParser";
 import { INSPECT_SCHEME } from "./inspectedDocuments";
 
 const PEM_TEXT_EXTENSIONS = new Set([".pem", ".crt", ".cer", ".key"]);
@@ -32,7 +33,7 @@ export async function reviewBundle(uri: vscode.Uri, text: string): Promise<Bundl
 
 export async function reviewBundleFile(uri: vscode.Uri): Promise<BundleReview | undefined> {
   if (!isBundleReviewEnabled() || !isBundleReviewCandidate(uri)) return undefined;
-  return reviewBundle(uri, Buffer.from(await vscode.workspace.fs.readFile(uri)).toString("utf8"));
+  return reviewBundle(uri, decodePemText(await vscode.workspace.fs.readFile(uri)));
 }
 
 async function findCompanion(uri: vscode.Uri, text: string): Promise<CompanionFile | undefined> {
@@ -48,7 +49,7 @@ async function findCompanion(uri: vscode.Uri, text: string): Promise<CompanionFi
     try {
       const stat = await vscode.workspace.fs.stat(sibling);
       if (stat.size > MAX_INPUT_BYTES) continue;
-      return { fileName: path.basename(sibling.fsPath), text: Buffer.from(await vscode.workspace.fs.readFile(sibling)).toString("utf8") };
+      return { fileName: path.basename(sibling.fsPath), text: decodePemText(await vscode.workspace.fs.readFile(sibling)) };
     } catch {
       // Sibling does not exist; try the next extension.
     }

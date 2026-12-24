@@ -1,10 +1,10 @@
 import * as path from "path";
 import * as crypto from "crypto";
 import * as forge from "node-forge";
-import { certificatePemBlocks, splitPemBlocks, isPemContent, isDerBuffer, detectFormat } from "./pemParser";
+import { certificatePemBlocks, splitPemBlocks, isPemContent, isDerBuffer, decodePemText, detectFormat, utf16ToUtf8 } from "./pemParser";
 import { parseCertificateFile, signatureAlgorithmName } from "./certParser";
 import { CertificateInfo } from "../models/certificate";
-import { extractCertsFromPkcs7 } from "./pkcs7Parser";
+import { extractCertsFromPkcs7, isPkcs7SignedData } from "./pkcs7Parser";
 import { parseCsrDer, parseCsrFile } from "./csrParser";
 import { parseKeyFile, parseKeyPemBlocks } from "./keyParser";
 import { parseKeyParameters } from "./keyParameters";
@@ -18,13 +18,14 @@ import { formatName, nameAttributes } from "./x509Names";
  * Parses raw file bytes into a ParsedDocument.
  * Pure function — no VSCode dependency, fully testable.
  */
-export function parseDocument(raw: Uint8Array, filename: string): ParsedDocument {
-  assertWithinInputLimit(raw.byteLength, "Input file", maxInputBytesFor(filename));
+export function parseDocument(input: Uint8Array, filename: string): ParsedDocument {
+  assertWithinInputLimit(input.byteLength, "Input file", maxInputBytesFor(filename));
+  const raw = utf16ToUtf8(input);
   const ext = path.extname(filename).toLowerCase();
 
   try {
     if ([".key", ".pub", ".jwk"].includes(ext)) {
-      const text = Buffer.from(raw).toString("utf-8").replace(/^\uFEFF/, "");
+      const text = decodePemText(raw);
       const nonX509Keys = parseNonX509Keys(text, filename);
       if (nonX509Keys) return { type: "keys", items: nonX509Keys };
       if (isPemContent(text)) {
@@ -40,10 +41,13 @@ export function parseDocument(raw: Uint8Array, filename: string): ParsedDocument
       return { type: "keys", items: parseKeyFile(raw, filename) };
     }
 
-    // PKCS7 DER binary (.p7b/.p7c/.p7) — must check before generic DER path
-    if ([".p7b", ".p7c", ".p7"].includes(ext) && isDerBuffer(raw)) {
+    // Binary PKCS#7, also saved as .cer/.crt/.der — must check before generic DER path
+    const hasPkcs7Extension = [".p7b", ".p7c", ".p7"].includes(ext);
+    if (isDerBuffer(raw) && (hasPkcs7Extension || isPkcs7SignedData(raw))) {
       const pems = extractCertsFromPkcs7(raw);
-      return { type: "certificates", items: pems.flatMap(pem => parseCertificateFile(pem)) };
+      if (hasPkcs7Extension || pems.length > 0) {
+        return { type: "certificates", items: pems.flatMap(pem => parseCertificateFile(pem)) };
+      }
     }
 
     if ([".csr", ".req"].includes(ext) && isDerBuffer(raw)) {
@@ -57,8 +61,8 @@ export function parseDocument(raw: Uint8Array, filename: string): ParsedDocument
       return crlDocument(Buffer.from(raw));
     }
 
-    if (ext !== ".der" && !isDerBuffer(raw)) {
-      const text = Buffer.from(raw).toString("utf-8").replace(/^\uFEFF/, ""); // strip BOM
+    if (!isDerBuffer(raw)) {
+      const text = decodePemText(raw);
 
       if (!isPemContent(text)) {
         return parseDer(raw, filename);

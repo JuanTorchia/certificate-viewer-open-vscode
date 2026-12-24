@@ -56,6 +56,19 @@ export function extractCertsFromPkcs7(input: string | Uint8Array): string[] {
   }
 }
 
+const SIGNED_DATA_OID = Buffer.from("06092a864886f70d010702", "hex");
+
+/** True for a DER or BER ContentInfo that holds SignedData, whatever the file extension. */
+export function isPkcs7SignedData(raw: Uint8Array): boolean {
+  if (raw[0] !== 0x30) return false;
+  try {
+    const { contentStart } = readHeader(raw, 0);
+    return SIGNED_DATA_OID.equals(raw.subarray(contentStart, contentStart + SIGNED_DATA_OID.length));
+  } catch {
+    return false;
+  }
+}
+
 function extractCertsFromDer(der: Uint8Array): string[] {
   let pos = 0;
 

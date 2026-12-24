@@ -4,6 +4,7 @@ import { PemBlock } from "./pemParser";
 
 const PARAMETER_PEM_TYPES: Record<string, KeyParameters["algorithm"]> = {
   "DH PARAMETERS": "DH",
+  "X9.42 DH PARAMETERS": "DH",
   "DSA PARAMETERS": "DSA",
   "EC PARAMETERS": "EC",
 };
@@ -24,7 +25,7 @@ export function parseKeyParameters(blocks: PemBlock[]): KeyParameters[] | undefi
   });
 }
 
-/** Both DHParameter (PKCS#3) and Dss-Parms (RFC 3279) are a SEQUENCE that starts with the prime p. */
+/** DHParameter (PKCS#3), DomainParameters (X9.42) and Dss-Parms (RFC 3279) are a SEQUENCE that starts with the prime p. */
 function primeBits(root: forge.asn1.Asn1): number {
   const prime = Array.isArray(root.value) ? (root.value as forge.asn1.Asn1[])[0] : undefined;
   if (prime?.type !== forge.asn1.Type.INTEGER || typeof prime.value !== "string") throw new Error("Parameters do not start with a prime.");
