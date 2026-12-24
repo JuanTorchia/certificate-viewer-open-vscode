@@ -2,7 +2,7 @@ import { ParsedDocument } from "../models/parsedDocument";
 import { CertificateInfo } from "../models/certificate";
 import { isKeystoreFile, isKeystorePasswordError, openKeystore } from "../parsers/keystoreDocument";
 import { MAX_INPUT_BYTES } from "../parsers/limits";
-import { isPemContent } from "../parsers/pemParser";
+import { decodePemText, isPemContent } from "../parsers/pemParser";
 import { keystoreVaultKey, PasswordVault, unlockKeystore } from "../utils/keystoreUnlock";
 import { inspectCertificates, inspectPemChainOrder, RadarFinding } from "./radarRules";
 import { RevocationResult } from "../revocation/revocationChecker";
@@ -84,7 +84,7 @@ async function scanFile(file: RadarFile, deps: RadarScanDependencies): Promise<R
   const findings = inspectCertificates(certs, deps.warningDays, { clientAuthNotice: deps.clientAuthNotice });
   findings.push(...await revocationFindings(certs, deps));
   if (certs.length > 1) {
-    const text = Buffer.from(await deps.readFile(file.uri)).toString("utf8");
+    const text = decodePemText(await deps.readFile(file.uri));
     if (isPemContent(text)) findings.push(...inspectPemChainOrder(text));
   }
   return findings;

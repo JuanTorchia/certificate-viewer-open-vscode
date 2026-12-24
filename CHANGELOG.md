@@ -8,6 +8,10 @@ All notable changes to CertView are documented here.
 
 - A `.pem` file without a certificate is no longer reported as broken. OpenSSH private keys saved as `.pem` show their type, size and `SHA256:` fingerprint, like the same file saved as `.key`, instead of `DECODER routines::unsupported`. Files that hold only DH, DSA or EC parameters (`openssl dhparam`, `dsaparam`, `ecparam`) show the parameter size or curve instead of `No CERTIFICATE blocks found in the file.` Neither adds an error to the Problems panel or an error icon to the Certificates explorer.
 
+- PEM files saved as UTF-16 with a byte order mark, which is what `>` writes in Windows PowerShell 5.1, open instead of failing with `wrong tag`. The Certificate Radar chain-order check and the bundle review read them too.
+- A binary PKCS#7 bundle saved as `.cer`, `.crt`, `.der` or `.pem` opens like the same file saved as `.p7b`, recognised by its content. PEM text saved as `.der` opens as well.
+- `X9.42 DH PARAMETERS` files (`openssl genpkey -genparam -algorithm DHX`) show the parameter size like other DH parameters instead of an error.
+
 ### Changed
 
 - Added an explicit, manual beta publication path for the VS Code Marketplace and Open VSX. It uses each registry's supported pre-release mechanism, the existing OIDC identities, an odd-minor numeric version lane, artifact metadata checks and a confirmation guard without changing stable tag releases. Maintainer and opt-in instructions are in `docs/pre-release-channel.md`.

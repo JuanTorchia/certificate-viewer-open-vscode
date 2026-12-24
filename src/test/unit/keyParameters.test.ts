@@ -15,6 +15,7 @@ function displays(text: string, filename: string): string[] {
 suite("parseDocument — DH, DSA and EC parameters", () => {
   test("parameter files are informational and show their size or curve", () => {
     assert.deepStrictEqual(displays(read("parameters/dhparam.pem"), "dhparam.pem"), ["DH parameters, 2048 bit"]);
+    assert.deepStrictEqual(displays(read("parameters/dhxparam.pem"), "dhxparam.pem"), ["DH parameters, 2048 bit"]);
     assert.deepStrictEqual(displays(read("parameters/dsaparam.pem"), "dsaparam.pem"), ["DSA parameters, 2048 bit"]);
     assert.deepStrictEqual(displays(read("parameters/ecparam.pem"), "ecparam.pem"), ["EC parameters, P-256"]);
     assert.deepStrictEqual(displays(read("parameters/ecparam-explicit.pem"), "ecparam-explicit.pem"), ["EC parameters, explicit curve"]);

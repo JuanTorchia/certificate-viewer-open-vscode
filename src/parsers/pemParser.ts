@@ -1,8 +1,8 @@
 import { MAX_PEM_BLOCK_CHARS, MAX_PEM_BLOCKS } from "./limits";
 
 const PEM_SEP = "-".repeat(5);
-const PEM_HEADER_RE = new RegExp(`^${PEM_SEP}BEGIN ([A-Z0-9 #]+)${PEM_SEP}$`);
-const PEM_FOOTER_RE = new RegExp(`^${PEM_SEP}END ([A-Z0-9 #]+)${PEM_SEP}$`);
+const PEM_HEADER_RE = new RegExp(`^${PEM_SEP}BEGIN ([A-Z0-9 #.]+)${PEM_SEP}$`);
+const PEM_FOOTER_RE = new RegExp(`^${PEM_SEP}END ([A-Z0-9 #.]+)${PEM_SEP}$`);
 
 export interface PemBlock {
   type: string;
@@ -137,6 +137,26 @@ export function isPemContent(content: string): boolean {
 
 export function hasPkcs7PemHeader(content: string): boolean {
   return content.split("\n").some(line => PKCS7_PEM_TYPES.has(line.trim().match(PEM_HEADER_RE)?.[1] ?? ""));
+}
+
+/** Text that starts with a UTF-16 BOM, as `>` writes it in Windows PowerShell 5.1; undefined for anything else. */
+function utf16Text(raw: Uint8Array): string | undefined {
+  const isLittleEndian = raw[0] === 0xff && raw[1] === 0xfe;
+  const isBigEndian = raw[0] === 0xfe && raw[1] === 0xff;
+  if (!isLittleEndian && !isBigEndian) return undefined;
+  const units = Buffer.from(raw.subarray(2, raw.length - raw.length % 2));
+  return (isBigEndian ? units.swap16() : units).toString("utf16le");
+}
+
+/** Text of a PEM file in UTF-8 or UTF-16, without its BOM. */
+export function decodePemText(raw: Uint8Array): string {
+  return utf16Text(raw) ?? Buffer.from(raw).toString("utf8").replace(/^\uFEFF/, "");
+}
+
+/** Re-encodes UTF-16 text as UTF-8 and returns any other content unchanged. */
+export function utf16ToUtf8(raw: Uint8Array): Uint8Array {
+  const text = utf16Text(raw);
+  return text === undefined ? raw : Buffer.from(text, "utf8");
 }
 
 /**
