@@ -1,10 +1,10 @@
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Distinct days with a meaningful use required before asking for a rating. */
-export const MIN_USE_DAYS = 5;
+export const MIN_USE_DAYS = 3;
 
 /** Days since the first meaningful use required before asking for a rating. */
-export const MIN_DAYS_SINCE_FIRST_USE = 14;
+export const MIN_DAYS_SINCE_FIRST_USE = 7;
 
 /** Days a "Later" answer postpones the next prompt. */
 export const SNOOZE_DAYS = 30;
