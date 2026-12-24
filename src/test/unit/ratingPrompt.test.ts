@@ -26,7 +26,7 @@ function stateWithUseDays(days: readonly number[]): RatingPromptState {
   return days.reduce((state, day) => recordUse(state, daysAfter(day)), INITIAL_RATING_PROMPT_STATE);
 }
 
-const ELIGIBLE = stateWithUseDays([0, 1, 2, 3, 4]);
+const ELIGIBLE = stateWithUseDays([0, 1, 2]);
 
 suite("ratingPrompt — recordUse", () => {
   test("records the first use time and counts the first day", () => {
@@ -47,16 +47,16 @@ suite("ratingPrompt — recordUse", () => {
 });
 
 suite("ratingPrompt — shouldPrompt", () => {
-  test("prompts after 5 use days and 14 days since first use", () => {
-    assert.strictEqual(shouldPrompt(ELIGIBLE, LATER_SESSION, daysAfter(14)), true);
+  test("prompts after 3 use days and 7 days since first use", () => {
+    assert.strictEqual(shouldPrompt(ELIGIBLE, LATER_SESSION, daysAfter(7)), true);
   });
 
-  test("waits for 14 days since first use", () => {
-    assert.strictEqual(shouldPrompt(ELIGIBLE, LATER_SESSION, daysAfter(13)), false);
+  test("waits for 7 days since first use", () => {
+    assert.strictEqual(shouldPrompt(ELIGIBLE, LATER_SESSION, daysAfter(6)), false);
   });
 
-  test("waits for 5 distinct use days", () => {
-    assert.strictEqual(shouldPrompt(stateWithUseDays([0, 1, 2, 3]), LATER_SESSION, daysAfter(30)), false);
+  test("waits for 3 distinct use days", () => {
+    assert.strictEqual(shouldPrompt(stateWithUseDays([0, 1]), LATER_SESSION, daysAfter(30)), false);
   });
 
   test("never prompts without any recorded use", () => {
