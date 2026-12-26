@@ -11,6 +11,10 @@ const PBMAC1_OID = "1.2.840.113549.1.5.14";
 const HMAC_SHA1_OID = "1.2.840.113549.2.7";
 const MAX_PBMAC1_KEY_LENGTH = 512;
 const PKCS12_PBE_OID_PREFIX = "1.2.840.113549.1.12.1.";
+// Oracle's attribute on trusted certificate bags. node-forge drops bag attributes whose OID it does not know.
+forge.pki.oids["2.16.840.1.113894.746875.1.1"] = "trustedKeyUsage";
+/** Start of a distinguished name such as "CN=Example CA", which the JDK uses to name the issuers in a key's chain. */
+const DISTINGUISHED_NAME = /^(?:[A-Za-z][A-Za-z0-9.]*|\d+(?:\.\d+)+)=/;
 
 export interface Pkcs12Algorithms {
   encryption: string[];
@@ -140,7 +144,7 @@ export function readPkcs12Entries(raw: Uint8Array, password: string): ManagedPkc
     asn1?: forge.asn1.Asn1;
   }
   const keys: Array<{ alias?: string; id?: string; pkcs8: Buffer }> = [];
-  const certificates: Array<{ alias?: string; id?: string; der: Buffer }> = [];
+  const certificates: Array<{ alias?: string; id?: string; der: Buffer; trusted: boolean }> = [];
   for (const safe of p12.safeContents) {
     for (const rawBag of safe.safeBags) {
       const bag = rawBag as BagShape;
@@ -149,7 +153,7 @@ export function readPkcs12Entries(raw: Uint8Array, password: string): ManagedPkc
       const id = local === undefined ? undefined : Buffer.from(local, "binary").toString("hex");
       if (bag.type === forge.pki.oids.certBag) {
         const certAsn1 = bag.cert ? forge.pki.certificateToAsn1(bag.cert) : bag.asn1;
-        if (certAsn1) certificates.push({ alias, id, der: Buffer.from(forge.asn1.toDer(certAsn1).getBytes(), "binary") });
+        if (certAsn1) certificates.push({ alias, id, der: Buffer.from(forge.asn1.toDer(certAsn1).getBytes(), "binary"), trusted: bag.attributes?.trustedKeyUsage !== undefined });
       } else if (bag.type === forge.pki.oids.pkcs8ShroudedKeyBag || bag.type === forge.pki.oids.keyBag) {
         const privateKeyInfo = bag.key ? forge.pki.wrapRsaPrivateKey(forge.pki.privateKeyToAsn1(bag.key)) : bag.asn1;
         if (privateKeyInfo) keys.push({ alias, id, pkcs8: Buffer.from(forge.asn1.toDer(privateKeyInfo).getBytes(), "binary") });
@@ -159,20 +163,30 @@ export function readPkcs12Entries(raw: Uint8Array, password: string): ManagedPkc
 
   const used = new Set<number>();
   const usedAliases = new Set<string>();
+  const parsed = certificates.map(certificate => tryParseCertificate(certificate.der));
+  const issuerIndex = (index: number): number => parsed.findIndex((candidate, candidateIndex) =>
+    candidate !== undefined && !certificates[candidateIndex].trusted && parsed[index]?.checkIssued(candidate));
+
   const entries: ManagedPkcs12Entry[] = keys.map((key, keyIndex) => {
-    const leafIndex = certificates.findIndex((certificate, index) => !used.has(index) && key.id !== undefined && certificate.id === key.id);
-    const fallback = leafIndex >= 0 ? leafIndex : certificates.findIndex((_certificate, index) => !used.has(index));
-    const certificateDers: Buffer[] = [];
-    if (fallback >= 0) { used.add(fallback); certificateDers.push(certificates[fallback].der); }
+    const leafIndex = certificates.findIndex(certificate => key.id !== undefined && certificate.id === key.id);
+    const fallback = leafIndex >= 0 ? leafIndex : certificates.findIndex((certificate, index) => !used.has(index) && !certificate.trusted);
     const baseAlias = key.alias || `key-${keyIndex + 1}`;
-    // Unnamed bags in a single-key PKCS#12 are conventionally its intermediate/root chain.
-    // Named unmatched bags are independent trusted-certificate entries and must not be swallowed.
-    if (keys.length === 1) certificates.forEach((certificate, index) => {
-      if (!used.has(index) && (certificate.alias === undefined || certificate.alias.startsWith(`${baseAlias}-chain-`))) {
-        used.add(index); certificateDers.push(certificate.der);
-      }
+    const chain = new Set<number>();
+    for (let index = fallback; index >= 0 && !chain.has(index); index = issuerIndex(index)) chain.add(index);
+    certificates.forEach((certificate, index) => {
+      if (certificate.trusted) return;
+      const named = certificate.alias?.startsWith(`${baseAlias}-chain-`);
+      // Unnamed bags in a single-key PKCS#12 are conventionally its intermediate/root chain.
+      if (!used.has(index) && (named || (keys.length === 1 && certificate.alias === undefined))) chain.add(index);
     });
-    const alias = uniqueAlias(baseAlias, usedAliases); usedAliases.add(alias);
+    const certificateDers = uniqueDers([...chain].map(index => certificates[index].der));
+    if (fallback >= 0) used.add(fallback);
+    certificates.forEach((certificate, index) => {
+      // An issuer with its own name also stays as an entry: older CertView versions wrote trusted certificates unmarked.
+      const chainOnly = certificate.alias === undefined || certificate.alias.startsWith(`${baseAlias}-chain-`) || DISTINGUISHED_NAME.test(certificate.alias);
+      if (!certificate.trusted && chainOnly && certificateDers.some(der => der.equals(certificate.der))) used.add(index);
+    });
+    const alias = uniqueAlias(baseAlias, usedAliases);
     return { alias, kind: "private-key", certificateDers, pkcs8: key.pkcs8 };
   });
   certificates.forEach((certificate, index) => {
@@ -180,7 +194,7 @@ export function readPkcs12Entries(raw: Uint8Array, password: string): ManagedPkc
       alias: uniqueAlias(certificate.alias || `certificate-${index + 1}`, usedAliases),
       kind: "trusted-certificate",
       certificateDers: [certificate.der],
-    }); usedAliases.add(entries[entries.length - 1].alias);
+    });
   });
   return entries;
 }
@@ -298,8 +312,22 @@ function smallInteger(encoded: string): number | undefined {
   return value;
 }
 
+/** Java keystores compare aliases without case. */
 function uniqueAlias(base: string, used: Set<string>): string {
-  for (let suffix = 1; ; suffix += 1) { const candidate = suffix === 1 ? base : `${base}-${suffix}`; if (!used.has(candidate)) return candidate; }
+  for (let suffix = 1; ; suffix += 1) {
+    const candidate = suffix === 1 ? base : `${base}-${suffix}`;
+    if (used.has(candidate.toLowerCase())) continue;
+    used.add(candidate.toLowerCase());
+    return candidate;
+  }
+}
+
+function uniqueDers(ders: Buffer[]): Buffer[] {
+  return ders.filter((der, index) => ders.findIndex(other => other.equals(der)) === index);
+}
+
+function tryParseCertificate(der: Buffer): crypto.X509Certificate | undefined {
+  try { return new crypto.X509Certificate(der); } catch { return undefined; }
 }
 
 function assertSafePkcs12Iterations(pfx: forge.asn1.Asn1): void {

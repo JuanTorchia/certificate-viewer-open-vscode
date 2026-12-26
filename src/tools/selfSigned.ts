@@ -43,6 +43,8 @@ const OID = {
   shroudedKeyBag: "1.2.840.113549.1.12.10.1.2",
   friendlyName: "1.2.840.113549.1.9.20",
   localKeyId: "1.2.840.113549.1.9.21",
+  trustedKeyUsage: "2.16.840.1.113894.746875.1.1",
+  anyExtendedKeyUsage: "2.5.29.37.0",
   sha256: "2.16.840.1.101.3.4.2.1",
   extensionRequest: "1.2.840.113549.1.9.14",
 };
@@ -176,7 +178,7 @@ export function buildPkcs12Entries(entries: Pkcs12WriteEntry[], password: string
     if (entry.certificateDers.length === 0) throw new Error(`Entry ${entry.alias} needs a certificate.`);
     const localKeyId = crypto.createHash("sha256").update(entry.certificateDers[0]).digest();
     entry.certificateDers.forEach((certificate, index) => {
-      const attributes = bagAttributes(index === 0 ? entry.alias : `${entry.alias}-chain-${index}`, index === 0 && entry.privateKey ? localKeyId : undefined);
+      const attributes = bagAttributes(index === 0 ? entry.alias : `${entry.alias}-chain-${index}`, index === 0 && entry.privateKey ? localKeyId : undefined, !entry.privateKey);
       certBags.push(seq([oid(OID.certBag), explicit(0, seq([oid(OID.x509Certificate), explicit(0, octetString(certificate))])), attributes]));
     });
     if (entry.privateKey) {
@@ -202,10 +204,12 @@ export function buildPkcs12Entries(entries: Pkcs12WriteEntry[], password: string
   ]));
 }
 
-function bagAttributes(friendlyName: string, localKeyId?: Buffer): Node {
+/** The JDK only lists a certificate without a private key when its bag carries Oracle's trustedKeyUsage attribute. */
+function bagAttributes(friendlyName: string, localKeyId?: Buffer, trusted = false): Node {
   return set([
     seq([oid(OID.friendlyName), set([asn1.create(Class.UNIVERSAL, Type.BMPSTRING, false, friendlyName)])]),
     ...(localKeyId ? [seq([oid(OID.localKeyId), set([octetString(localKeyId)])])] : []),
+    ...(trusted ? [seq([oid(OID.trustedKeyUsage), set([oid(OID.anyExtendedKeyUsage)])])] : []),
   ]);
 }
 

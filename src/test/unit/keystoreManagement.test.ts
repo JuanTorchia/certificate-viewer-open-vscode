@@ -9,6 +9,26 @@ import { ManagedKeystore, writeKeystoreSafely } from "../../tools/keystoreManage
 import { generateCsrWithKeystore } from "../../tools/selfSigned";
 import { keyFixtures } from "../bundleKeyFixtures";
 
+const certificateDer = (pem: string): Buffer => new crypto.X509Certificate(pem).raw;
+
+interface KeytoolEntry { alias: string; type: string; chain: number }
+
+/** What the JDK sees in a store: the exit code alone does not show dropped entries or shortened chains. */
+function keytoolEntries(store: string, type: "JKS" | "PKCS12", password: string): KeytoolEntry[] {
+  const output = keytool("-list", "-v", "-keystore", store, "-storetype", type, "-storepass", password);
+  return output.split(/^Alias name: /m).slice(1).map(block => ({
+    alias: block.split(/\r?\n/, 1)[0],
+    type: /^Entry type: (\S+)/m.exec(block)![1],
+    chain: Number(/^Certificate chain length: (\d+)/m.exec(block)?.[1] ?? 1),
+  })).sort((a, b) => a.alias.localeCompare(b.alias));
+}
+
+function keytool(...args: string[]): string {
+  const result = childProcess.spawnSync("keytool", ["-J-Duser.language=en", ...args], { encoding: "utf8" });
+  assert.strictEqual(result.status, 0, `keytool ${args[0]}: ${result.stdout}${result.stderr}`);
+  return result.stdout;
+}
+
 suite("Keystore management", () => {
   test("creates, edits and converts JKS and PKCS#12 with keytool interoperability", function (): void {
     this.timeout(30_000);
@@ -37,9 +57,91 @@ suite("Keystore management", () => {
       try {
         const jksPath = path.join(dir, "managed.jks"); const p12Path = path.join(dir, "managed.p12");
         fs.writeFileSync(jksPath, jksBytes); fs.writeFileSync(p12Path, p12Bytes);
-        assert.strictEqual(childProcess.spawnSync("keytool", ["-list", "-keystore", jksPath, "-storetype", "JKS", "-storepass", "storepass"]).status, 0);
-        assert.strictEqual(childProcess.spawnSync("keytool", ["-list", "-keystore", p12Path, "-storetype", "PKCS12", "-storepass", "p12pass"]).status, 0);
+        assert.deepStrictEqual(keytoolEntries(jksPath, "JKS", "storepass"), [{ alias: "server", type: "PrivateKeyEntry", chain: 2 }, { alias: "trust", type: "trustedCertEntry", chain: 1 }]);
+        // The JDK completes a PKCS#12 chain with any issuer in the store, so it also counts the trusted root.
+        assert.deepStrictEqual(keytoolEntries(p12Path, "PKCS12", "p12pass"), [{ alias: "server", type: "PrivateKeyEntry", chain: 3 }, { alias: "trust", type: "trustedCertEntry", chain: 1 }]);
       } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+    }
+  });
+
+  suite("rewrites that keytool can read", function () {
+    this.timeout(60_000);
+    let dir: string;
+    const file = (name: string): string => path.join(dir, name);
+    const save = (name: string, data: Uint8Array | string): string => { fs.writeFileSync(file(name), data); return file(name); };
+    const open = (name: string): ManagedKeystore => ManagedKeystore.open(fs.readFileSync(file(name)), "changeit");
+
+    suiteSetup(function () {
+      if (childProcess.spawnSync("keytool", ["-help"], { stdio: "ignore" }).status !== 0) {
+        assert.ok(!process.env.CI, "CI must provide keytool for the interoperability tests");
+        this.skip();
+      }
+      dir = fs.mkdtempSync(path.join(os.tmpdir(), "certview-rewrite-"));
+      const { root, intermediate, leaf, leafKey } = keyFixtures();
+      for (const [alias, pem] of [["ca-one", root], ["ca-two", intermediate]]) {
+        keytool("-importcert", "-noprompt", "-alias", alias, "-file", save(`${alias}.pem`, pem), "-keystore", file("trust.p12"), "-storetype", "PKCS12", "-storepass", "changeit");
+      }
+      // A JKS written by CertView is only the vehicle: keytool itself writes the PKCS#12 under test.
+      const source = ManagedKeystore.create("JKS");
+      source.importPrivateKey("server", leafKey, Buffer.from(leaf + intermediate + root), "changeit");
+      source.importPrivateKey("second", leafKey, Buffer.from(leaf + intermediate + root), "changeit");
+      keytool("-importkeystore", "-noprompt", "-srckeystore", save("source.jks", source.bytes("changeit")), "-srcstoretype", "JKS", "-srcstorepass", "changeit",
+        "-destkeystore", file("two-keys.p12"), "-deststoretype", "PKCS12", "-deststorepass", "changeit");
+      source.delete("second");
+      keytool("-importkeystore", "-noprompt", "-srckeystore", save("source.jks", source.bytes("changeit")), "-srcstoretype", "JKS", "-srcstorepass", "changeit",
+        "-destkeystore", file("server.p12"), "-deststoretype", "PKCS12", "-deststorepass", "changeit");
+      keytool("-importcert", "-noprompt", "-alias", "extra-ca", "-file", file("ca-one.pem"), "-keystore", file("server.p12"), "-storetype", "PKCS12", "-storepass", "changeit");
+    });
+    suiteTeardown(() => { if (dir) fs.rmSync(dir, { recursive: true, force: true }); });
+
+    const trusted = (alias: string): KeytoolEntry => ({ alias, type: "trustedCertEntry", chain: 1 });
+    const key = (alias: string, chain: number): KeytoolEntry => ({ alias, type: "PrivateKeyEntry", chain });
+
+    test("a PKCS#12 truststore keeps its entries when rewritten, renamed or extended", () => {
+      const store = open("trust.p12");
+      assert.deepStrictEqual(keytoolEntries(save("same.p12", store.bytes("changeit")), "PKCS12", "changeit"), [trusted("ca-one"), trusted("ca-two")]);
+      store.rename("ca-two", "renamed");
+      store.importCertificate("added", certificateDer(keyFixtures().leaf));
+      assert.deepStrictEqual(keytoolEntries(save("edited.p12", store.bytes("changeit")), "PKCS12", "changeit"), [trusted("added"), trusted("ca-one"), trusted("renamed")]);
+    });
+
+    test("a truststore converts between PKCS#12 and JKS in both directions", () => {
+      const jks = open("trust.p12").convert("JKS", new Map(), "changeit");
+      assert.deepStrictEqual(keytoolEntries(save("trust.jks", jks.bytes("changeit")), "JKS", "changeit"), [trusted("ca-one"), trusted("ca-two")]);
+      const back = open("trust.jks").convert("PKCS12", new Map(), "changeit");
+      assert.deepStrictEqual(keytoolEntries(save("back.p12", back.bytes("changeit")), "PKCS12", "changeit"), [trusted("ca-one"), trusted("ca-two")]);
+    });
+
+    test("a keytool PKCS#12 keeps the whole certificate chain", () => {
+      const store = open("server.p12");
+      assert.deepStrictEqual(store.entries().map(entry => [entry.alias, entry.kind, entry.certificateDers.length]), [["server", "private-key", 3], ["extra-ca", "trusted-certificate", 1]]);
+      const expected = [trusted("extra-ca"), key("server", 3)];
+      assert.deepStrictEqual(keytoolEntries(save("server-copy.p12", store.bytes("changeit")), "PKCS12", "changeit"), expected);
+      const jks = store.convert("JKS", new Map(), "changeit");
+      assert.deepStrictEqual(keytoolEntries(save("server.jks", jks.bytes("changeit")), "JKS", "changeit"), expected);
+    });
+
+    test("entries that share a chain each keep it", () => {
+      const jks = open("two-keys.p12").convert("JKS", new Map(), "changeit");
+      assert.deepStrictEqual(keytoolEntries(save("two-keys.jks", jks.bytes("changeit")), "JKS", "changeit"), [key("second", 3), key("server", 3)]);
+    });
+
+    test("an alias with uppercase letters can be used by keytool in a JKS", () => {
+      const store = ManagedKeystore.create("PKCS12");
+      store.importCertificate("My Server", certificateDer(keyFixtures().root));
+      const target = save("alias.jks", store.convert("JKS", new Map(), "changeit").bytes("changeit"));
+      assert.match(keytool("-exportcert", "-rfc", "-alias", "My Server", "-keystore", target, "-storetype", "JKS", "-storepass", "changeit"), /BEGIN CERTIFICATE/);
+    });
+  });
+
+  test("aliases that differ only in case are rejected, but an alias can change case", () => {
+    const { root, intermediate } = keyFixtures();
+    for (const type of ["JKS", "PKCS12"] as const) {
+      const store = ManagedKeystore.create(type);
+      store.importCertificate("Root", certificateDer(root));
+      assert.throws(() => store.importCertificate("root", certificateDer(intermediate)), /already exists/);
+      store.rename("Root", "ROOT");
+      assert.deepStrictEqual(store.entries().map(entry => entry.alias), ["ROOT"]);
     }
   });
 

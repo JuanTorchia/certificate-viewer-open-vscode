@@ -6,6 +6,10 @@ All notable changes to CertView are documented here.
 
 ### Fixed
 
+- The keystore manager writes PKCS#12 truststores that Java can read. After a rename, an import, a password change or a conversion, `keytool -list` showed 0 entries, because certificates without a private key lacked the attribute the JDK uses to recognise them. Rewriting an affected file with this version repairs it.
+- Opening a PKCS#12 written by `keytool` keeps the whole certificate chain of each private key. Converting it to JKS kept only the leaf and listed the CAs as separate entries.
+- JKS aliases are written in lowercase, as `keytool` does. An alias such as `My Server` could not be found by Java. Two aliases that differ only in case are now rejected, because Java treats them as one entry.
+
 - A `.pem` file without a certificate is no longer reported as broken. OpenSSH private keys saved as `.pem` show their type, size and `SHA256:` fingerprint, like the same file saved as `.key`, instead of `DECODER routines::unsupported`. Files that hold only DH, DSA or EC parameters (`openssl dhparam`, `dsaparam`, `ecparam`) show the parameter size or curve instead of `No CERTIFICATE blocks found in the file.` Neither adds an error to the Problems panel or an error icon to the Certificates explorer.
 
 - PEM files saved as UTF-16 with a byte order mark, which is what `>` writes in Windows PowerShell 5.1, open instead of failing with `wrong tag`. The Certificate Radar chain-order check and the bundle review read them too.
