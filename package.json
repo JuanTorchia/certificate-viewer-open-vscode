@@ -321,7 +321,7 @@
           "*.yaml",
           "*.yml"
         ],
-        "url": "./catalog/cert-manager/v1.21.3/schema.json"
+        "url": "./catalog/cert-manager/v1.22.0/schema.json"
       }
     ],
     "configuration": {

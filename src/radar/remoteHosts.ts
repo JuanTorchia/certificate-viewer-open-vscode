@@ -129,8 +129,13 @@ export function assessRemoteHost(entry: RemoteHostEntry, fetched: FetchedChain, 
   if (daysToExpiry < 0) statuses.push("expired");
   else if (daysToExpiry < 30) statuses.push("expires <30 days");
   if (!fetched.hostnameMatch) statuses.push("hostname mismatch");
-  if (!fetched.trusted && last.subject !== last.issuer) statuses.push("incomplete chain");
-  if (leaf.subject === leaf.issuer && selfVerifies(leaf)) statuses.push("self-signed");
+  const selfSigned = leaf.subject === leaf.issuer && selfVerifies(leaf);
+  if (!fetched.trusted) {
+    if (last.subject !== last.issuer) statuses.push("incomplete chain");
+    // An expired or self-signed leaf already explains why validation failed.
+    else if (!selfSigned && daysToExpiry >= 0) statuses.push("untrusted");
+  }
+  if (selfSigned) statuses.push("self-signed");
   if (publicP256CaDependencies(fetched.ders, anchors).length) statuses.push(P256_CA_STATUS);
   if (weakKey(leaf)) statuses.push("weak key");
   if (!statuses.length) statuses.push("OK");
@@ -178,7 +183,7 @@ function urgency(statuses: string[]): number {
   if (statuses.includes("expired")) return 0;
   if (statuses.includes("expires <30 days")) return 1;
   if (statuses.includes("hostname mismatch")) return 2;
-  if (statuses.includes("incomplete chain")) return 3;
+  if (statuses.includes("incomplete chain") || statuses.includes("untrusted")) return 3;
   if (statuses.includes(P256_CA_STATUS)) return 3;
   if (statuses.includes("self-signed")) return 4;
   if (statuses.includes("weak key")) return 5;
