@@ -22,7 +22,7 @@
   },
   "icon": "images/icon.png",
   "galleryBanner": {
-    "color": "#2C3E50",
+    "color": "#000000",
     "theme": "dark"
   },
   "categories": [
