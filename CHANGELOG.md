@@ -8,6 +8,8 @@ All notable changes to CertView are documented here.
 
 - A `.pem` file without a certificate is no longer reported as broken. OpenSSH private keys saved as `.pem` show their type, size and `SHA256:` fingerprint, like the same file saved as `.key`, instead of `DECODER routines::unsupported`. Files that hold only DH, DSA or EC parameters (`openssl dhparam`, `dsaparam`, `ecparam`) show the parameter size or curve instead of `No CERTIFICATE blocks found in the file.` Neither adds an error to the Problems panel or an error icon to the Certificates explorer.
 
+- **Generate Self-Signed Certificate** and the keystore manager's certificate and CSR generation write IP addresses as IP entries in the Subject Alternative Name. They were written as DNS names, so clients connecting to `https://127.0.0.1` rejected the certificate. IPv6 addresses are accepted too, and a mistyped address such as `10.0.0.256` is rejected instead of becoming a DNS name. Local Development CA encodes IPv6 addresses with an embedded IPv4 part, such as `::ffff:192.0.2.1`, correctly.
+
 - PEM files saved as UTF-16 with a byte order mark, which is what `>` writes in Windows PowerShell 5.1, open instead of failing with `wrong tag`. The Certificate Radar chain-order check and the bundle review read them too.
 - A binary PKCS#7 bundle saved as `.cer`, `.crt`, `.der` or `.pem` opens like the same file saved as `.p7b`, recognised by its content. PEM text saved as `.der` opens as well.
 - `X9.42 DH PARAMETERS` files (`openssl genpkey -genparam -algorithm DHX`) show the parameter size like other DH parameters instead of an error.

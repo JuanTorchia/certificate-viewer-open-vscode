@@ -8,12 +8,12 @@ import {
   issueLocalCertificate,
   localCaPaths,
   MAX_LEAF_VALIDITY_DAYS,
-  parseIdentifiers,
   readLocalCaInfo,
   TrustOperation,
   TrustStoreKind,
   trustStoreCommand,
 } from "./localDevCa";
+import { parseIdentifiers } from "./subjectAltNames";
 
 export function registerLocalDevCaCommands(context: vscode.ExtensionContext): void {
   context.subscriptions.push(vscode.commands.registerCommand("certview.localDevCa", () => manageLocalDevCa(context)));

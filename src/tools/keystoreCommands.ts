@@ -3,7 +3,8 @@ import * as vscode from "vscode";
 import { parseCertificateFile } from "../parsers/certParser";
 import { compareCertificates } from "./certificateTools";
 import { ManagedEntry, ManagedKeystore, WritableKeystoreType, writeKeystoreSafely } from "./keystoreManagement";
-import { generateCsrWithKeystore, generateSelfSigned, parseDnsNames, SelfSignedKeyType } from "./selfSigned";
+import { generateCsrWithKeystore, generateSelfSigned, SelfSignedKeyType } from "./selfSigned";
+import { parseIdentifiers } from "./subjectAltNames";
 
 export function registerKeystoreCommands(context: vscode.ExtensionContext): void {
   context.subscriptions.push(vscode.commands.registerCommand("certview.manageKeystore", (uri?: vscode.Uri) => manageKeystore(uri)));
@@ -168,11 +169,11 @@ async function convertStore(source: vscode.Uri, store: ManagedKeystore): Promise
 async function generateEntry(source: vscode.Uri, store: ManagedKeystore, password: string, csr: boolean): Promise<void> {
   const alias = await promptAlias(store, csr ? "request" : "server"); if (!alias) return;
   const commonName = await vscode.window.showInputBox({ title: "Common name", value: "localhost", validateInput: value => value.trim() ? undefined : "Required" }); if (!commonName) return;
-  const dnsInput = await vscode.window.showInputBox({ title: "DNS names", value: commonName, validateInput: value => { try { return parseDnsNames(value).length ? undefined : "At least one DNS name is required"; } catch (error) { return safeMessage(error); } } }); if (dnsInput === undefined) return;
+  const identifiersInput = await vscode.window.showInputBox({ title: "DNS names and IP addresses", value: commonName, validateInput: value => { try { parseIdentifiers(value); return undefined; } catch (error) { return safeMessage(error); } } }); if (identifiersInput === undefined) return;
   const pickedKeyType = await vscode.window.showQuickPick(["RSA-2048", "RSA-3072", "EC-P256", "EC-P384"], { title: "Key algorithm" }); if (!pickedKeyType) return;
   const keyType = pickedKeyType as SelfSignedKeyType;
   const entryPassword = await promptPassword("Entry password"); if (entryPassword === undefined) return;
-  const options = { commonName: commonName.trim(), dnsNames: parseDnsNames(dnsInput), validityDays: 365, keyType, password: entryPassword, friendlyName: alias };
+  const options = { commonName: commonName.trim(), dnsNames: parseIdentifiers(identifiersInput), validityDays: 365, keyType, password: entryPassword, friendlyName: alias };
   if (csr) {
     const generated = generateCsrWithKeystore(options);
     store.importPkcs12(generated.pkcs12, entryPassword, entryPassword); await commit(source, store, password);
