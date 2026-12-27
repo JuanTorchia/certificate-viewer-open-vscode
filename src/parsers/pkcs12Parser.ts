@@ -34,6 +34,12 @@ const ALGORITHM_NAMES: Record<string, string> = {
   "1.2.840.113549.2.11": "HMAC-SHA512",
 };
 
+// RFC 8018 leaves the PBKDF2 password as octets, and OpenSSL, the JDK and Node all use UTF-8. node-forge uses the low
+// byte of each UTF-16 unit instead. The PKCS#12 MAC and the older PBE schemes keep the UTF-16 form it already gets right.
+const pbe = (forge.pki as unknown as { pbe: { getCipherForPBES2(oid: string, parameters: forge.asn1.Asn1, password: string): forge.cipher.BlockCipher } }).pbe;
+const getCipherForPbes2 = pbe.getCipherForPBES2;
+pbe.getCipherForPBES2 = (oid, parameters, password): forge.cipher.BlockCipher => getCipherForPbes2(oid, parameters, forge.util.encodeUtf8(password));
+
 const HMAC_ALGORITHMS: Record<string, { digest: string; outputBytes: number }> = {
   [HMAC_SHA1_OID]: { digest: "sha1", outputBytes: 20 },
   "1.2.840.113549.2.9": { digest: "sha256", outputBytes: 32 },

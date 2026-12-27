@@ -12,6 +12,8 @@ All notable changes to CertView are documented here.
 - A binary PKCS#7 bundle saved as `.cer`, `.crt`, `.der` or `.pem` opens like the same file saved as `.p7b`, recognised by its content. PEM text saved as `.der` opens as well.
 - `X9.42 DH PARAMETERS` files (`openssl genpkey -genparam -algorithm DHX`) show the parameter size like other DH parameters instead of an error.
 
+- PKCS#12 files open when the password has characters outside ASCII, such as `ñ`, `€` or an emoji. CertView reported a wrong password for files written by OpenSSL, `keytool` and CertView itself with AES encryption.
+
 ### Changed
 
 - The rating prompt can appear after 3 distinct days of use and 7 days since the first use, instead of 5 and 14. It is still shown at most twice, never in the first session, and "Later", "Don't ask again" and `certview.ratingPrompt.enabled` work as before.
