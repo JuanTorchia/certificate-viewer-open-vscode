@@ -1,3 +1,4 @@
+import * as fs from "fs";
 import * as path from "path";
 import * as vscode from "vscode";
 import { CertificateInfo } from "../models/certificate";
@@ -105,7 +106,7 @@ async function generateSelfSignedCommand(uri?: vscode.Uri): Promise<vscode.Uri[]
   const baseName = await nextFreeBaseName(dir, fileName, [".p12", ".pem"], exists);
   const p12 = vscode.Uri.file(path.join(dir, `${baseName}.p12`));
   const pem = vscode.Uri.file(path.join(dir, `${baseName}.pem`));
-  await vscode.workspace.fs.writeFile(p12, result.pkcs12);
+  await fs.promises.writeFile(p12.fsPath, result.pkcs12, { flag: "wx", mode: 0o600 });
   await vscode.workspace.fs.writeFile(pem, Buffer.from(result.certificatePem, "utf8"));
   void vscode.window
     .showInformationMessage(`CertView: Created ${baseName}.p12 (certificate and password-protected private key) and ${baseName}.pem (certificate only).`, "Open Certificate")

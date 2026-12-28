@@ -91,7 +91,7 @@ async function exportEntry(source: vscode.Uri, store: ManagedKeystore): Promise<
   const entry = await pickEntry(store); if (!entry) return;
   const formats = ["PEM certificate", "PEM chain", "PKCS#12", ...(entry.kind === "private-key" ? ["PEM private key (unencrypted)"] : [])];
   const format = await vscode.window.showQuickPick(formats, { title: `Export ${entry.alias}` }); if (!format) return;
-  let bytes: Buffer; let extension: string;
+  let bytes: Buffer; let extension: string; const isPublic = format === "PEM certificate" || format === "PEM chain";
   if (format === "PEM certificate") { bytes = Buffer.from(store.exportCertificate(entry.alias)); extension = "pem"; }
   else if (format === "PEM chain") { bytes = Buffer.from(store.exportChain(entry.alias)); extension = "pem"; }
   else if (format === "PKCS#12") {
@@ -105,7 +105,7 @@ async function exportEntry(source: vscode.Uri, store: ManagedKeystore): Promise<
     bytes = Buffer.from(store.exportPrivateKey(entry.alias, entryPassword)); extension = "key";
   }
   const target = await vscode.window.showSaveDialog({ defaultUri: vscode.Uri.file(path.join(path.dirname(source.fsPath), `${entry.alias}.${extension}`)), saveLabel: "Export" });
-  if (target) await writeTarget(target, bytes);
+  if (target) await writeTarget(target, bytes, isPublic);
 }
 
 async function renameEntry(source: vscode.Uri, store: ManagedKeystore, password: string): Promise<void> {
@@ -155,7 +155,7 @@ async function convertStore(source: vscode.Uri, store: ManagedKeystore): Promise
       if (!confirmed) return;
     }
     const target = await vscode.window.showSaveDialog({ defaultUri: vscode.Uri.file(path.join(path.dirname(source.fsPath), `${path.parse(source.fsPath).name}.pem`)), saveLabel: "Convert" });
-    if (target) await writeTarget(target, Buffer.from(store.pemBundle(passwords, includeKeys)));
+    if (target) await writeTarget(target, Buffer.from(store.pemBundle(passwords, includeKeys)), !includeKeys);
     return;
   }
   const targetType = pickedTarget as WritableKeystoreType;
@@ -178,7 +178,7 @@ async function generateEntry(source: vscode.Uri, store: ManagedKeystore, passwor
     const generated = generateCsrWithKeystore(options);
     store.importPkcs12(generated.pkcs12, entryPassword, entryPassword); await commit(source, store, password);
     const target = await vscode.window.showSaveDialog({ defaultUri: vscode.Uri.file(path.join(path.dirname(source.fsPath), `${alias}.csr`)), saveLabel: "Save CSR" });
-    if (target) await writeTarget(target, Buffer.from(generated.csrPem));
+    if (target) await writeTarget(target, Buffer.from(generated.csrPem), true);
   } else {
     const generated = generateSelfSigned(options);
     store.importPkcs12(generated.pkcs12, entryPassword, entryPassword); await commit(source, store, password);
@@ -196,13 +196,13 @@ async function compareEntries(store: ManagedKeystore): Promise<void> {
 }
 
 async function commit(source: vscode.Uri, store: ManagedKeystore, password: string): Promise<void> { await writeTarget(source, store.bytes(password)); }
-async function writeTarget(target: vscode.Uri, bytes: Uint8Array): Promise<void> {
+async function writeTarget(target: vscode.Uri, bytes: Uint8Array, isPublic = false): Promise<void> {
   const exists = await vscode.workspace.fs.stat(target).then(() => true, () => false);
   if (exists) {
     const confirmed = await vscode.window.showWarningMessage(`Replace ${target.fsPath}? CertView will create a sibling .bak backup first.`, { modal: true }, "Replace and Back Up");
     if (!confirmed) return;
   }
-  const backup = await writeKeystoreSafely(target.fsPath, bytes, exists);
+  const backup = await writeKeystoreSafely(target.fsPath, bytes, exists, isPublic ? 0o666 : 0o600);
   vscode.window.showInformationMessage(`CertView: Wrote ${path.basename(target.fsPath)}${backup ? `; backup: ${path.basename(backup)}` : ""}.`);
 }
 async function pickEntry(store: ManagedKeystore, privateOnly = false, certificatesOnly = false): Promise<Readonly<ManagedEntry> | undefined> {

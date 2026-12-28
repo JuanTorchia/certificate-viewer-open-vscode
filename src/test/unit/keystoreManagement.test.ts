@@ -170,4 +170,59 @@ suite("Keystore management", () => {
       assert.strictEqual(fs.readFileSync(target, "utf8"), "newer");
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   });
+
+  suite("file permissions", () => {
+    let dir: string;
+    let umask: number;
+    const mode = (file: string): string => (fs.statSync(file).mode & 0o777).toString(8);
+    const existing = (name: string, permissions: number): string => {
+      const file = path.join(dir, name); fs.writeFileSync(file, "old"); fs.chmodSync(file, permissions); return file;
+    };
+
+    setup(function () {
+      if (process.platform === "win32") this.skip();
+      umask = process.umask(0o022);
+      dir = fs.mkdtempSync(path.join(os.tmpdir(), "certview-permissions-"));
+    });
+    teardown(() => {
+      if (process.platform === "win32") return;
+      process.umask(umask); fs.rmSync(dir, { recursive: true, force: true });
+    });
+
+    for (const permissions of [0o600, 0o640, 0o664]) {
+      test(`a rewrite and its backup keep mode ${permissions.toString(8)}`, async () => {
+        const target = existing("store.p12", permissions);
+        const backup = await writeKeystoreSafely(target, Buffer.from("new"), true);
+        assert.strictEqual(fs.readFileSync(target, "utf8"), "new");
+        assert.deepStrictEqual([mode(target), mode(backup!)], [permissions.toString(8), permissions.toString(8)]);
+      });
+    }
+
+    test("a rewrite keeps the group that the mode refers to", async function () {
+      const group = process.getgroups!().find(id => id !== process.getegid!());
+      if (group === undefined) return this.skip();
+      const target = existing("store.p12", 0o640); fs.chownSync(target, -1, group);
+      await writeKeystoreSafely(target, Buffer.from("new"), true);
+      assert.deepStrictEqual([fs.statSync(target).gid, mode(target)], [group, "640"]);
+    });
+
+    test("new files are owner-only unless the caller says they are public", async () => {
+      const key = path.join(dir, "server.key"); const certificate = path.join(dir, "server.pem");
+      await writeKeystoreSafely(key, Buffer.from("key"), false);
+      await writeKeystoreSafely(certificate, Buffer.from("certificate"), false, 0o666);
+      assert.deepStrictEqual([mode(key), mode(certificate)], ["600", "644"]);
+    });
+
+    test("a symbolic link stays a link and the file it points to is updated", async () => {
+      fs.mkdirSync(path.join(dir, "real"));
+      const real = existing("real/store.p12", 0o600); const link = path.join(dir, "store.p12");
+      fs.symlinkSync(path.join("real", "store.p12"), link);
+      const backup = await writeKeystoreSafely(link, Buffer.from("new"), true);
+      assert.strictEqual(fs.readlinkSync(link), path.join("real", "store.p12"));
+      assert.deepStrictEqual([fs.readFileSync(real, "utf8"), mode(real)], ["new", "600"]);
+      assert.strictEqual(backup, `${link}.bak`);
+      assert.deepStrictEqual([fs.readFileSync(backup!, "utf8"), mode(backup!)], ["old", "600"]);
+      assert.deepStrictEqual(fs.readdirSync(path.join(dir, "real")), ["store.p12"]);
+    });
+  });
 });
