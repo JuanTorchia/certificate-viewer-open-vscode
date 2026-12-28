@@ -130,9 +130,14 @@ const JKS_KEY_PROTECTOR_OID = "1.3.6.1.4.1.42.2.17.1.1";
 export function writeJks(entries: KeystoreEntry[], password: string): Buffer {
   if (entries.some(entry => entry.kind === "secret-key")) throw new Error("Secret-key entries cannot be written or converted.");
   const parts: Buffer[] = [u32(JKS_MAGIC), u32(2), u32(entries.length)];
+  const aliases = new Set<string>();
   for (const entry of entries) {
     assertAlias(entry.alias);
-    parts.push(u32(entry.kind === "private-key" ? 1 : 2), writeUtf(entry.alias), u64(entry.created.getTime()));
+    // The JDK lowercases the alias it looks up but not the one it reads, so an uppercase alias would be unreachable.
+    const alias = entry.alias.toLowerCase();
+    if (aliases.has(alias)) throw new Error(`JKS aliases are not case-sensitive and ${entry.alias} is repeated. Rename one of the entries first.`);
+    aliases.add(alias);
+    parts.push(u32(entry.kind === "private-key" ? 1 : 2), writeUtf(alias), u64(entry.created.getTime()));
     if (entry.kind === "private-key") {
       if (!entry.protectedKey) throw new Error(`Private-key entry ${entry.alias} has no protected key.`);
       parts.push(u32(entry.protectedKey.length), entry.protectedKey, u32(entry.certificateDers.length));

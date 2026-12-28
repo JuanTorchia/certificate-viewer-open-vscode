@@ -210,7 +210,7 @@ async function pickEntry(store: ManagedKeystore, privateOnly = false, certificat
   return picked?.entry;
 }
 async function promptAlias(store: ManagedKeystore, value: string): Promise<string | undefined> {
-  return vscode.window.showInputBox({ title: "Entry alias", value, validateInput: alias => !alias.trim() ? "Alias is required" : store.entries().some(entry => entry.alias === alias.trim() && alias.trim() !== value) ? "Alias already exists" : undefined }).then(alias => alias?.trim());
+  return vscode.window.showInputBox({ title: "Entry alias", value, validateInput: alias => !alias.trim() ? "Alias is required" : store.entries().some(entry => entry.alias.toLowerCase() === alias.trim().toLowerCase() && entry.alias !== value) ? "Alias already exists" : undefined }).then(alias => alias?.trim());
 }
 function promptPassword(title: string): Thenable<string | undefined> { return vscode.window.showInputBox({ title, password: true, ignoreFocusOut: true }); }
 async function openOne(title: string, extensions: string[]): Promise<vscode.Uri | undefined> { return (await vscode.window.showOpenDialog({ title, canSelectMany: false, filters: { Files: extensions } }))?.[0]; }
