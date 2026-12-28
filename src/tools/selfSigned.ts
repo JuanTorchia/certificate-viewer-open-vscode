@@ -1,10 +1,12 @@
 import * as crypto from "crypto";
 import * as forge from "node-forge";
+import { generalName } from "./subjectAltNames";
 
 export type SelfSignedKeyType = "RSA-2048" | "RSA-3072" | "EC-P256" | "EC-P384";
 
 export interface SelfSignedOptions {
   commonName: string;
+  /** Subject Alternative Names: DNS names, wildcards and IP addresses. */
   dnsNames: string[];
   validityDays: number;
   keyType: SelfSignedKeyType;
@@ -50,19 +52,6 @@ const OID = {
 };
 
 const PKCS12_MAC_ITERATIONS = 10_000;
-const DNS_NAME_RE = /^(\*\.)?(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/i;
-
-export function isValidDnsName(name: string): boolean {
-  return DNS_NAME_RE.test(name);
-}
-
-/** Splits "a.example, b.example c.example" into names; throws on the first invalid one. */
-export function parseDnsNames(input: string): string[] {
-  const names = input.split(/[\s,;]+/).map(name => name.trim()).filter(Boolean);
-  const invalid = names.find(name => !isValidDnsName(name));
-  if (invalid) throw new Error(`"${invalid}" is not a valid DNS name.`);
-  return Array.from(new Set(names.map(name => name.toLowerCase())));
-}
 
 /**
  * Creates a v3 self-signed TLS server certificate and a PKCS#12 holding it with its private key.
@@ -80,7 +69,7 @@ export function generateCsrWithKeystore(options: SelfSignedOptions): CsrKeystore
 }
 
 function generateMaterial(options: SelfSignedOptions, includeCsr: boolean): SelfSignedResult & { csrPem?: string } {
-  if (options.dnsNames.length === 0) throw new Error("At least one DNS name is required.");
+  if (options.dnsNames.length === 0) throw new Error("At least one DNS name or IP address is required.");
   if (!Number.isInteger(options.validityDays) || options.validityDays < 1 || options.validityDays > 3650) {
     throw new Error("Validity must be between 1 and 3650 days.");
   }
@@ -112,7 +101,7 @@ function generateMaterial(options: SelfSignedOptions, includeCsr: boolean): Self
     certificatePem: pem("CERTIFICATE", certDer),
   };
   if (includeCsr) {
-    const requestedExtensions = seq([extension(OID.subjectAltName, false, seq(options.dnsNames.map(dns => asn1.create(Class.CONTEXT_SPECIFIC, 2, false, Buffer.from(dns, "ascii").toString("binary"))))) ]);
+    const requestedExtensions = seq([extension(OID.subjectAltName, false, seq(options.dnsNames.map(generalName))) ]);
     const attribute = seq([oid(OID.extensionRequest), set([requestedExtensions])]);
     const info = seq([integer(Buffer.from([0])), name, fromDer(spki), asn1.create(Class.CONTEXT_SPECIFIC, 0, true, [attribute])]);
     const infoDer = toDer(info);
@@ -146,7 +135,7 @@ function extensions(options: SelfSignedOptions, spki: Buffer): Node[] {
     extension(OID.basicConstraints, true, seq([])),
     extension(OID.keyUsage, true, asn1.create(Class.UNIVERSAL, Type.BITSTRING, false, keyUsage.toString("binary"))),
     extension(OID.extKeyUsage, false, seq([oid(OID.serverAuth)])),
-    extension(OID.subjectAltName, false, seq(options.dnsNames.map(dns => asn1.create(Class.CONTEXT_SPECIFIC, 2, false, Buffer.from(dns, "ascii").toString("binary"))))),
+    extension(OID.subjectAltName, false, seq(options.dnsNames.map(generalName))),
     extension(OID.subjectKeyIdentifier, false, octetString(keyIdentifier)),
   ];
 }

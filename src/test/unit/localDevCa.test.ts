@@ -4,7 +4,8 @@ import * as crypto from "crypto";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
-import { createLocalCa, issueLocalCertificate, localCaPaths, parseIdentifiers, trustStoreCommand } from "../../tools/localDevCa";
+import { createLocalCa, issueLocalCertificate, localCaPaths, trustStoreCommand } from "../../tools/localDevCa";
+import { parseIdentifiers } from "../../tools/subjectAltNames";
 
 suite("Local development CA", function () {
   this.timeout(60_000);

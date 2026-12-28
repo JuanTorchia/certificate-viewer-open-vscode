@@ -5,7 +5,8 @@ import * as path from "path";
 import { parseCertificateFile } from "../../parsers/certParser";
 import { parsePkcs12 } from "../../parsers/pkcs12Parser";
 import { certificatesToPem, compareCertificates, comparisonText, nextFreeBaseName } from "../../tools/certificateTools";
-import { generateSelfSigned, isValidDnsName, parseDnsNames, SelfSignedKeyType } from "../../tools/selfSigned";
+import { generateSelfSigned, SelfSignedKeyType } from "../../tools/selfSigned";
+import { isValidDnsName, parseIdentifiers } from "../../tools/subjectAltNames";
 import { keyFixtures } from "../bundleKeyFixtures";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -59,11 +60,11 @@ suite("Generate self-signed certificate", function () {
   });
 
   test("validates DNS names", () => {
-    assert.deepStrictEqual(parseDnsNames("a.example.test, *.b.example.test  C.example.test;a.example.test"), ["a.example.test", "*.b.example.test", "c.example.test"]);
-    for (const bad of ["exa mple", "*.*.example", "-bad.example", "a..b", "foo_bar.example", "*"]) {
+    assert.deepStrictEqual(parseIdentifiers("a.example.test, *.b.example.test  C.example.test;a.example.test"), ["a.example.test", "*.b.example.test", "c.example.test"]);
+    for (const bad of ["exa mple", "*.*.example", "-bad.example", "a..b", "foo_bar.example", "*", "10.0.0.256"]) {
       assert.strictEqual(isValidDnsName(bad), false, bad);
     }
-    assert.throws(() => parseDnsNames("ok.example bad_name"), /bad_name/);
+    assert.throws(() => parseIdentifiers("ok.example bad_name"), /bad_name/);
     assert.throws(() => generateSelfSigned({ commonName: "x", dnsNames: [], validityDays: 1, keyType: "EC-P256", password: PASSWORD }), /DNS name/);
   });
 });

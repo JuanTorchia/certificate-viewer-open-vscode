@@ -10,7 +10,8 @@ import { hasPkcs7PemHeader, isPemContent } from "../parsers/pemParser";
 import { openKeystoreFile } from "../providers/keystoreOpener";
 import { getCertDisplayName } from "../utils/formatters";
 import { certificatesToPem, compareCertificates, comparisonText, nextFreeBaseName } from "./certificateTools";
-import { generateSelfSigned, isValidDnsName, parseDnsNames, SelfSignedKeyType } from "./selfSigned";
+import { generateSelfSigned, SelfSignedKeyType } from "./selfSigned";
+import { parseIdentifiers } from "./subjectAltNames";
 
 const COMPARE_SCHEME = "certview-compare";
 const MIN_PASSWORD_LENGTH = 6;
@@ -59,18 +60,12 @@ async function generateSelfSignedCommand(uri?: vscode.Uri): Promise<vscode.Uri[]
     validateInput: value => value.trim() ? undefined : "The common name is required.",
   });
   if (commonName === undefined) return undefined;
-  const dnsInput = await vscode.window.showInputBox({
-    title: "Generate Self-Signed Certificate (2/6)", prompt: "DNS names for the Subject Alternative Name, separated by commas or spaces. Wildcards such as *.example.test are allowed.",
-    value: isValidDnsName(commonName.trim()) ? commonName.trim() : "", ignoreFocusOut: true,
-    validateInput: value => {
-      try {
-        return parseDnsNames(value).length ? undefined : "Enter at least one DNS name.";
-      } catch (error) {
-        return error instanceof Error ? error.message : String(error);
-      }
-    },
+  const identifiersInput = await vscode.window.showInputBox({
+    title: "Generate Self-Signed Certificate (2/6)", prompt: "DNS names and IP addresses for the Subject Alternative Name, separated by commas or spaces. Wildcards such as *.example.test are allowed.",
+    value: identifierError(commonName) ? "" : commonName.trim(), ignoreFocusOut: true,
+    validateInput: identifierError,
   });
-  if (dnsInput === undefined) return undefined;
+  if (identifiersInput === undefined) return undefined;
   const days = await vscode.window.showInputBox({
     title: "Generate Self-Signed Certificate (3/6)", prompt: "Validity in days (1–3650)", value: "365", ignoreFocusOut: true,
     validateInput: value => /^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= 3650 ? undefined : "Enter a number of days from 1 to 3650.",
@@ -105,7 +100,7 @@ async function generateSelfSignedCommand(uri?: vscode.Uri): Promise<vscode.Uri[]
 
   const result = await vscode.window.withProgress(
     { location: vscode.ProgressLocation.Notification, title: "CertView: generating key and certificate" },
-    async () => generateSelfSigned({ commonName: commonName.trim(), dnsNames: parseDnsNames(dnsInput), validityDays: Number(days), keyType: keyChoice.keyType, password })
+    async () => generateSelfSigned({ commonName: commonName.trim(), dnsNames: parseIdentifiers(identifiersInput), validityDays: Number(days), keyType: keyChoice.keyType, password })
   );
   const baseName = await nextFreeBaseName(dir, fileName, [".p12", ".pem"], exists);
   const p12 = vscode.Uri.file(path.join(dir, `${baseName}.p12`));
@@ -219,6 +214,15 @@ function activeResourceUri(): vscode.Uri | undefined {
   const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input;
   if (input instanceof vscode.TabInputText || input instanceof vscode.TabInputCustom) return input.uri;
   return undefined;
+}
+
+function identifierError(value: string): string | undefined {
+  try {
+    parseIdentifiers(value);
+    return undefined;
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
 }
 
 async function pickFile(title: string): Promise<vscode.Uri | undefined> {

@@ -1,11 +1,11 @@
 import * as crypto from "crypto";
 import * as fs from "fs";
-import * as net from "net";
 import * as os from "os";
 import * as path from "path";
 import * as forge from "node-forge";
 import { ManagedKeystore } from "./keystoreManagement";
 import { buildPkcs12Entries } from "./selfSigned";
+import { generalName, parseIdentifiers } from "./subjectAltNames";
 
 export const MAX_LEAF_VALIDITY_DAYS = 825;
 export const DEFAULT_LEAF_VALIDITY_DAYS = 397;
@@ -63,14 +63,6 @@ export function localCaPaths(directory: string): LocalCaPaths {
 
 export function defaultLocalCaName(): string {
   return `CertView Local Dev CA ${os.userInfo().username}@${os.hostname()}`;
-}
-
-export function parseIdentifiers(input: string): string[] {
-  const values = Array.from(new Set(input.split(/[\s,;]+/).map(value => value.trim().toLowerCase()).filter(Boolean)));
-  if (values.length === 0) throw new Error("Enter at least one DNS name, wildcard, or IP address.");
-  const invalid = values.find(value => net.isIP(value) === 0 && !isValidDnsName(value));
-  if (invalid) throw new Error(`"${invalid}" is not a valid DNS name, wildcard, or IP address.`);
-  return values;
 }
 
 export function createLocalCa(directory: string, password: string, name = defaultLocalCaName(), now = new Date()): LocalCaInfo {
@@ -210,28 +202,6 @@ function assertValidity(days: number): void {
   if (!Number.isInteger(days) || days < 1 || days > MAX_LEAF_VALIDITY_DAYS) {
     throw new Error(`Validity must be between 1 and ${MAX_LEAF_VALIDITY_DAYS} days.`);
   }
-}
-
-function isValidDnsName(value: string): boolean {
-  return /^(\*\.)?(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/i.test(value);
-}
-
-function generalName(value: string): Node {
-  const version = net.isIP(value);
-  if (version === 4) return context(7, Buffer.from(value.split(".").map(Number)));
-  if (version === 6) return context(7, ipv6Bytes(value));
-  return context(2, Buffer.from(value, "ascii"));
-}
-
-function ipv6Bytes(value: string): Buffer {
-  const halves = value.split("::");
-  if (halves.length > 2) throw new Error(`Invalid IPv6 address: ${value}`);
-  const parse = (part: string): number[] => part ? part.split(":").map(word => Number.parseInt(word, 16)) : [];
-  const left = parse(halves[0]);
-  const right = parse(halves[1] ?? "");
-  const words = halves.length === 2 ? [...left, ...Array(8 - left.length - right.length).fill(0), ...right] : left;
-  if (words.length !== 8 || words.some(word => !Number.isInteger(word) || word < 0 || word > 0xffff)) throw new Error(`Invalid IPv6 address: ${value}`);
-  const result = Buffer.alloc(16); words.forEach((word, index) => result.writeUInt16BE(word, index * 2)); return result;
 }
 
 function readCertificateCommonName(certificate: string): string {
