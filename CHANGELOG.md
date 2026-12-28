@@ -12,6 +12,8 @@ All notable changes to CertView are documented here.
 - A binary PKCS#7 bundle saved as `.cer`, `.crt`, `.der` or `.pem` opens like the same file saved as `.p7b`, recognised by its content. PEM text saved as `.der` opens as well.
 - `X9.42 DH PARAMETERS` files (`openssl genpkey -genparam -algorithm DHX`) show the parameter size like other DH parameters instead of an error.
 
+- A file with unrelated certificates, such as a CA bundle, is no longer shown as a chain. The summary links certificates only when one signed the other, wherever it is in the file, and is titled *Certificates in This File* when some are unrelated. The Problems panel no longer reports `Issuer certificate is not marked as a CA`, an issuer mismatch or an exceeded path length between unrelated certificates.
+
 ### Changed
 
 - The rating prompt can appear after 3 distinct days of use and 7 days since the first use, instead of 5 and 14. It is still shown at most twice, never in the first session, and "Later", "Don't ask again" and `certview.ratingPrompt.enabled` work as before.

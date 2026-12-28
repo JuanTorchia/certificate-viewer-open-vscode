@@ -238,36 +238,27 @@
     return name.commonName || (name.org && name.org.length ? name.org.join(', ') : '') || (name.ou && name.ou.length ? name.ou.join(', ') : '') || '(unnamed)';
   }
 
-  function normalizePrincipal(name) {
-    return JSON.stringify({
-      commonName: name && name.commonName || '',
-      org: name && name.org || [],
-      ou: name && name.ou || [],
-      country: name && name.country || [],
-      state: name && name.state || [],
-      locality: name && name.locality || [],
-      email: name && name.email || []
-    });
+  // issuerIndex is the certificate of this file that signed this one, checked by the extension host.
+  function hasIssuer(cert) {
+    return typeof cert.issuerIndex === 'number';
   }
 
-  function samePrincipal(a, b) {
-    return normalizePrincipal(a) === normalizePrincipal(b);
-  }
-
-  function chainRole(cert, index) {
+  function chainRole(cert) {
     if (cert.selfSigned) return 'Root / self-signed';
     if (cert.isCA) return 'Intermediate CA';
-    if (index === 0) return 'Leaf';
-    return 'Certificate';
+    return hasIssuer(cert) ? 'Leaf' : 'Certificate';
   }
 
-  function chainRelationship(cert, next) {
-    if (next) {
-      return samePrincipal(cert.issuer, next.subject)
-        ? 'Issuer matches next certificate'
-        : 'Issuer mismatch';
-    }
-    return cert.selfSigned ? 'Self-signed' : 'No issuer certificate in file';
+  function chainRelationship(cert, index) {
+    if (cert.selfSigned) return 'Self-signed';
+    if (!hasIssuer(cert)) return 'No issuer certificate in file';
+    return cert.issuerIndex === index + 1 ? 'Issued by next certificate' : 'Issued by certificate ' + (cert.issuerIndex + 1);
+  }
+
+  /** Every certificate issued another one of the file or was issued by one. */
+  function allRelated(certs) {
+    var issuers = certs.filter(hasIssuer).map(function (cert) { return cert.issuerIndex; });
+    return certs.every(function (cert, index) { return hasIssuer(cert) || issuers.indexOf(index) >= 0; });
   }
 
   function findingCounts(certs) {
@@ -281,16 +272,16 @@
 
   function renderChainSummary(certs) {
     if (certs.length < 2) return null;
+    var title = allRelated(certs) ? 'Certificate Chain Summary' : 'Certificates in This File';
     var counts = findingCounts(certs);
     var countText = (counts.error || 0) + ' errors / ' + (counts.warning || 0) + ' warnings / ' + (counts.info || 0) + ' info';
     var rows = certs.map(function (cert, index) {
-      var next = certs[index + 1];
       var ca = cert.isCA ? 'Yes' : 'No';
       var keyCertSign = cert.keyUsage && cert.keyUsage.indexOf('keyCertSign') >= 0 ? 'Yes' : 'No';
       return element('div', { class: 'chain-row' }, [
         element('div', { class: 'chain-index' }, index + 1),
         element('div', { class: 'chain-main' }, [
-          element('div', {}, [element('strong', {}, cert.displayName), ' ', element('span', { class: 'chain-role' }, chainRole(cert, index))]),
+          element('div', {}, [element('strong', {}, cert.displayName), ' ', element('span', { class: 'chain-role' }, chainRole(cert))]),
           element('div', { class: 'chain-sub' }, 'Subject: ' + principalLabel(cert.subject)),
           element('div', { class: 'chain-sub' }, 'Issuer: ' + principalLabel(cert.issuer))
         ]),
@@ -298,15 +289,15 @@
           element('span', { class: 'chain-status ' + cert.status }, cert.relExpiry),
           element('span', {}, 'CA: ' + ca),
           element('span', {}, 'keyCertSign: ' + keyCertSign),
-          element('span', {}, chainRelationship(cert, next))
+          element('span', {}, chainRelationship(cert, index))
         ])
       ]);
     });
 
-    return element('section', { class: 'chain-summary', 'aria-label': 'Certificate chain summary' }, [
+    return element('section', { class: 'chain-summary', 'aria-label': title }, [
       element('div', { class: 'chain-head' }, [
         element('div', {}, [
-          element('h2', {}, 'Certificate Chain Summary'),
+          element('h2', {}, title),
           element('p', {}, certs.length + ' certificates · ' + countText)
         ]),
         element('span', { class: 'chain-note' }, 'Local structural checks only')
