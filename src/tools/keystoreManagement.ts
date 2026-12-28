@@ -148,7 +148,7 @@ export class ManagedKeystore {
  * An existing file keeps its mode, owner and symbolic link; a new one is owner-only unless `newFileMode` says otherwise.
  */
 export async function writeKeystoreSafely(target: string, data: Uint8Array, overwriteConfirmed: boolean, newFileMode = 0o600): Promise<string | undefined> {
-  const existing = await fs.promises.stat(target).catch(error => error?.code === "ENOENT" ? undefined : Promise.reject(error));
+  const existing = await statOpened(target);
   let backup: string | undefined;
   if (existing) {
     if (!overwriteConfirmed) throw new Error(`Refusing to overwrite without explicit confirmation: ${target}`);
@@ -178,6 +178,13 @@ export async function writeKeystoreSafely(target: string, data: Uint8Array, over
     }
   } catch (error) { await fs.promises.rm(temporary, { force: true }); throw error; }
   return backup;
+}
+
+/** Reads the metadata from an open file, not from a path that can change between the check and its use. */
+async function statOpened(file: string): Promise<fs.Stats | undefined> {
+  const handle = await fs.promises.open(file, "r").catch(error => error?.code === "ENOENT" ? undefined : Promise.reject(error));
+  try { return await handle?.stat(); }
+  finally { await handle?.close(); }
 }
 
 /** Returns false when the current user may not assign the owner or group. */
