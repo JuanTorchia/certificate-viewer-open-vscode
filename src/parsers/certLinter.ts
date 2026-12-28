@@ -1,5 +1,6 @@
 import * as crypto from "crypto";
 import { CertificateExtension, CertificateFinding, CertificateInfo, CertificateSubject } from "../models/certificate";
+import { issuerIndexes, isSingleChain } from "./certificateRelations";
 import { p256CaFinding, publicP256CaDependencies } from "./chromeP256";
 
 export interface CertificateLintInput {
@@ -73,22 +74,38 @@ export interface ChainFindingOptions {
 export function addChainFindings(certs: CertificateInfo[], { anchors, now }: ChainFindingOptions = {}): void {
   for (const dependency of publicP256CaDependencies(certs.map(cert => cert.pem), anchors)) certs[dependency.index].findings.push(p256CaFinding(dependency, now));
   if (certs.length < 2) return;
-  for (let i = 0; i < certs.length - 1; i++) {
-    const child = certs[i];
-    const issuer = certs[i + 1];
-    if (!samePrincipal(child.issuer, issuer.subject)) child.findings.push({ severity: "warning", message: "Next certificate subject does not match this certificate issuer.", rfc: "RFC 5280 §6" });
+  const issuers = issuerIndexes(certs);
+  const singleChain = isSingleChain(issuers);
+  certs.forEach((child, index) => {
+    const issuerIndex = issuers[index];
+    if (issuerIndex === undefined) return;
+    const issuer = certs[issuerIndex];
+    // Bundles and keystores hold several chains in any order; only a file with a single chain has an expected one.
+    if (singleChain && issuerIndex !== index + 1) child.findings.push({ severity: "warning", message: "The next certificate in the file is not the issuer of this certificate.", rfc: "RFC 5280 §6" });
     if (!issuer.isCA) child.findings.push({ severity: "error", message: "Issuer certificate is not marked as a CA.", rfc: "RFC 5280 §4.2.1.9, §6" });
     if (!issuer.keyUsage.includes("keyCertSign")) child.findings.push({ severity: "warning", message: "Issuer certificate lacks keyCertSign key usage.", rfc: "RFC 5280 §4.2.1.3, §6" });
     // RFC 5280 does not require nesting; path validation only needs every certificate valid at the time of use.
-    if (child.validity.notAfter > issuer.validity.notAfter) child.findings.push({ severity: "info", message: `Certificate outlives the next certificate in the chain: paths through that issuer stop validating when it expires on ${issuer.validity.notAfter.toISOString().slice(0, 10)}.`, rfc: "RFC 5280 §6.1.3" });
-  }
-  for (let i = 1; i < certs.length; i++) {
-    const issuer = certs[i];
-    const pathLenConstraint = issuer.basicConstraints?.pathLenConstraint;
-    if (pathLenConstraint === undefined) continue;
-    const subordinateCaCount = certs.slice(0, i).filter(cert => cert.isCA).length;
-    if (subordinateCaCount > pathLenConstraint) issuer.findings.push({ severity: "error", message: `Path length constraint ${pathLenConstraint} is exceeded by ${subordinateCaCount} subordinate CA certificate(s).`, rfc: "RFC 5280 §4.2.1.9, §6" });
-  }
+    if (child.validity.notAfter > issuer.validity.notAfter) child.findings.push({ severity: "info", message: `Certificate outlives its issuer in this file: paths through that issuer stop validating when it expires on ${issuer.validity.notAfter.toISOString().slice(0, 10)}.`, rfc: "RFC 5280 §6.1.3" });
+  });
+  subordinateCaCounts(certs, issuers).forEach((subordinateCaCount, index) => {
+    const pathLenConstraint = certs[index].basicConstraints?.pathLenConstraint;
+    if (pathLenConstraint !== undefined && subordinateCaCount > pathLenConstraint) certs[index].findings.push({ severity: "error", message: `Path length constraint ${pathLenConstraint} is exceeded by ${subordinateCaCount} subordinate CA certificate(s).`, rfc: "RFC 5280 §4.2.1.9, §6" });
+  });
+}
+
+/** For each certificate, the most CA certificates found below it on one path of the file. */
+function subordinateCaCounts(certs: CertificateInfo[], issuers: (number | undefined)[]): number[] {
+  const counts = certs.map(() => 0);
+  certs.forEach((_, start) => {
+    const seen = new Set<number>();
+    let below = 0;
+    for (let index: number | undefined = start; index !== undefined && !seen.has(index); index = issuers[index]) {
+      seen.add(index);
+      counts[index] = Math.max(counts[index], below);
+      if (certs[index].isCA) below++;
+    }
+  });
+  return counts;
 }
 
 export function safeCA(x509: Pick<crypto.X509Certificate, "ca">): boolean {
@@ -111,20 +128,4 @@ function duplicateExtensionOids(extensions: CertificateExtension[]): string[] {
   const counts = new Map<string, number>();
   for (const ext of extensions) counts.set(ext.oid, (counts.get(ext.oid) ?? 0) + 1);
   return Array.from(counts.entries()).filter(([oid, count]) => oid !== "unknown" && count > 1).map(([oid]) => oid);
-}
-
-function samePrincipal(a: CertificateSubject, b: CertificateSubject): boolean {
-  return JSON.stringify(normalizeSubject(a)) === JSON.stringify(normalizeSubject(b));
-}
-
-function normalizeSubject(subject: CertificateSubject): Record<string, string | string[]> {
-  return {
-    commonName: subject.commonName ?? "",
-    organization: subject.organization ?? [],
-    organizationalUnit: subject.organizationalUnit ?? [],
-    country: subject.country ?? [],
-    state: subject.state ?? [],
-    locality: subject.locality ?? [],
-    emailAddress: subject.emailAddress ?? [],
-  };
 }

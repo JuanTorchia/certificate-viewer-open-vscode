@@ -74,7 +74,7 @@ export class ManagedKeystore {
   }
 
   rename(oldAlias: string, newAlias: string): void {
-    const entry = this.entry(oldAlias); this.requireNewAlias(newAlias); entry.alias = newAlias;
+    const entry = this.entry(oldAlias); this.requireNewAlias(newAlias, entry); entry.alias = newAlias;
   }
 
   delete(alias: string): void { this.values.splice(this.values.indexOf(this.entry(alias)), 1); }
@@ -136,9 +136,10 @@ export class ManagedKeystore {
   private entry(alias: string): ManagedEntry {
     const entry = this.values.find(value => value.alias === alias); if (!entry) throw new Error(`Alias not found: ${alias}`); return entry;
   }
-  private requireNewAlias(alias: string): void {
+  /** Java keystores compare aliases without case, so two that differ only in case would collapse into one. */
+  private requireNewAlias(alias: string, renamed?: ManagedEntry): void {
     if (!alias.trim()) throw new Error("Alias cannot be blank.");
-    if (this.values.some(entry => entry.alias === alias)) throw new Error(`Alias already exists: ${alias}`);
+    if (this.values.some(entry => entry !== renamed && entry.alias.toLowerCase() === alias.toLowerCase())) throw new Error(`Alias already exists: ${alias}`);
   }
 }
 

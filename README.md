@@ -83,7 +83,7 @@ Double-click any certificate file and instantly see:
 - **cert-manager validation** — CRD completion and hover plus workspace diagnostics for Certificates and ACME, CA, and SelfSigned issuers in YAML and Helm
 - **Inspect Selection** — decode a certificate you selected or copied (PEM, PEM without headers, base64 DER, a Kubernetes `tls.crt` value, a JSON string with `\n`) without saving it to a file
 - **Fetch Certificate Chain from Host** — connect to `host[:port]`, see the chain the server sends, whether it is trusted and matches the name, and save it as a PEM bundle
-- **Remote Hosts Radar** — validate `certview-hosts.yaml` and scan its TLS endpoints into an urgency-sorted table with expiry, hostname, chain, self-signed, Chrome P-256 CA, and weak-key status
+- **Remote Hosts Radar** — validate `certview-hosts.yaml` and scan its TLS endpoints into an urgency-sorted table with expiry, hostname, chain, trust, self-signed, Chrome P-256 CA, and weak-key status
 - **Opt-in revocation status** — authenticate OCSP responses when AIA advertises OCSP, verify a CRL distribution point when there is no OCSP URL or the responder fails, with timeouts and short-lived caching
 - **PEM syntax highlighting** — `BEGIN`/`END` boundaries and base64 bodies are colored when a `.pem` file is opened as text
 - **Keystore manager** — create and edit JKS/PKCS#12 stores, import/export entries, change aliases and passwords, convert formats, generate a self-signed certificate or CSR, and compare entries; all offline and free
@@ -126,7 +126,7 @@ Hovering one shows the subject, issuer, validity (warning within `certview.warni
 
 CertView recognises `cert-manager.io/v1` `Certificate`, `Issuer`,
 `ClusterIssuer`, and `CertificateRequest` resources. The bundled schema is
-generated reproducibly from the [official cert-manager v1.21.3 CRDs](https://github.com/cert-manager/cert-manager/tree/v1.21.3/deploy/crds),
+generated reproducibly from the [official cert-manager v1.22.0 CRDs](https://github.com/cert-manager/cert-manager/tree/v1.22.0/deploy/crds),
 so the Red Hat YAML extension (installed with CertView as an extension pack) provides field completion,
 validation, and field documentation without downloading a schema at runtime.
 Hovering a resource summarizes the SANs, validity, key, rotation policy, and
@@ -135,9 +135,9 @@ issuer that will be requested. `CertificateRequest` is intentionally hover-only.
 The **Problems** panel reports:
 
 - `issuerRef` values whose Issuer or ClusterIssuer is absent from the workspace
-- empty certificate names and SANs that do not cover Ingress or Gateway hosts using the same `secretName`
+- empty certificate names, repeated `dnsNames` (rejected since cert-manager 1.22) and SANs that do not cover Ingress or Gateway hosts using the same `secretName`
 - invalid or very short `duration` / `renewBefore` values
-- RSA keys below 2048 bits, unsupported algorithms or ECDSA sizes, and explicit `rotationPolicy: Never`
+- RSA keys below 2048 bits, unsupported algorithms, ECDSA or ML-DSA sizes, and explicit `rotationPolicy: Never`
 - HTTP-01 solvers without one ingress selector, credential-less Cloudflare/Akamai/DigitalOcean DNS-01 solvers, and missing CA signing Secrets
 
 ACME, CA, and SelfSigned issuers receive semantic validation; other issuer
@@ -190,7 +190,8 @@ hosts:
 
 The urgency-sorted table shows host, subject, issuer, days to expiry, and
 status. It flags expired and soon-expiring leaf certificates, hostname
-mismatches, incomplete chains, self-signed leaves, and weak keys. Malformed
+mismatches, incomplete chains, chains that end in a root VS Code does not trust
+(`untrusted`), self-signed leaves, and weak keys. Malformed
 manifest entries appear in the **Problems** panel before a scan.
 
 Remote scans use a configurable timeout and parallel limit (10 seconds and four

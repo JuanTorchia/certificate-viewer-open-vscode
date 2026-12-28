@@ -155,9 +155,24 @@ suite("webview rendering safety", () => {
     assert.ok(html.includes("2 certificates"), html);
     assert.ok(html.includes("Leaf"), html);
     assert.ok(html.includes("Root / self-signed"), html);
-    assert.ok(html.includes("Issuer matches next certificate"), html);
+    assert.ok(html.includes("Issued by next certificate"), html);
     assert.ok(html.includes("CA: Yes"), html);
     assert.ok(html.includes("keyCertSign: Yes"), html);
+  });
+
+  test("does not present unrelated certificates as a chain", () => {
+    const payload = certificateTabsPayload() as { certs: Record<string, unknown>[] };
+    const [leaf, root] = payload.certs;
+    const other = { ...root, displayName: "Other Root", subject: { commonName: "Other Root" }, issuer: { commonName: "Other Root" } };
+
+    const bundle = renderWebview({ ...payload, certs: [root, other] });
+    assert.ok(bundle.includes("Certificates in This File"), bundle);
+    assert.ok(!bundle.includes("Chain Summary"), bundle);
+    assert.ok(!bundle.includes("Issued by"), bundle);
+
+    const mixed = renderWebview({ ...payload, certs: [{ ...leaf, issuerIndex: 2 }, other, root] });
+    assert.ok(mixed.includes("Certificates in This File"), mixed);
+    assert.ok(mixed.includes("Issued by certificate 3"), mixed);
   });
 
   test("does not render chain summary for a single certificate", () => {
@@ -546,7 +561,7 @@ function certificateTabsPayload(options: {
   };
 
   const certs = [
-    { ...baseCertificate, displayName: leafName, subject: { commonName: leafName } },
+    { ...baseCertificate, displayName: leafName, subject: { commonName: leafName }, issuerIndex: 1 },
     {
       ...baseCertificate,
       displayName: issuerName,
