@@ -106,6 +106,11 @@ function validateCertificate(resource: ManifestResource, workspace: CertManagerW
     findings.push(finding(resource, "empty-names", "Certificate has no dnsNames or commonName; the issued certificate will not identify a host.", "warning", "dnsNames"));
   }
 
+  const repeated = [...new Set(dnsNames.filter((name, index) => !isDynamic(name) && dnsNames.indexOf(name) !== index))];
+  if (repeated.length > 0) {
+    findings.push(finding(resource, "duplicate-dns-names", `dnsNames repeats ${repeated.join(", ")}; cert-manager 1.22 and later reject duplicate names.`, "warning", "dnsNames"));
+  }
+
   const duration = durationMs(string(resource.spec.duration) ?? "2160h");
   const renewBeforeText = string(resource.spec.renewBefore);
   const renewBefore = renewBeforeText ? durationMs(renewBeforeText) : undefined;
@@ -128,12 +133,14 @@ function validateCertificate(resource: ManifestResource, workspace: CertManagerW
   const privateKey = record(resource.spec.privateKey);
   const algorithm = string(privateKey.algorithm) ?? "RSA";
   const size = number(privateKey.size);
-  if (!isDynamic(algorithm) && !["RSA", "ECDSA", "Ed25519"].includes(algorithm)) {
+  if (!isDynamic(algorithm) && !["RSA", "ECDSA", "Ed25519", "MLDSA"].includes(algorithm)) {
     findings.push(finding(resource, "unsupported-key-algorithm", `Private-key algorithm ${algorithm} is not supported by cert-manager.`, "warning", "algorithm"));
   } else if (algorithm === "RSA" && size !== undefined && size < 2048) {
     findings.push(finding(resource, "weak-rsa-key", `RSA private key size ${size} is weak; use at least 2048 bits.`, "warning", "size"));
   } else if (algorithm === "ECDSA" && size !== undefined && ![256, 384, 521].includes(size)) {
     findings.push(finding(resource, "unsupported-ecdsa-size", "ECDSA key size must be 256, 384, or 521 bits.", "warning", "size"));
+  } else if (algorithm === "MLDSA" && size !== undefined && ![44, 65, 87].includes(size)) {
+    findings.push(finding(resource, "unsupported-mldsa-size", "ML-DSA key size must be 44, 65, or 87 (the ML-DSA parameter set).", "warning", "size"));
   }
   if (string(privateKey.rotationPolicy) === "Never") {
     findings.push(finding(resource, "rotation-policy-never", "rotationPolicy: Never reuses the private key; Always is safer and is the current cert-manager default.", "info", "rotationPolicy"));
@@ -153,7 +160,10 @@ function validateIssuer(resource: ManifestResource, workspace: CertManagerWorksp
   const secretName = string(ca.secretName);
   if (workspace.complete && secretName && !isDynamic(secretName)) {
     const namespace = namespaceOf(resource);
-    const found = workspace.resources.some(item => item.kind === "Secret" && namespaceOf(item) === namespace && string(item.metadata.name) === secretName);
+    const found = workspace.resources.some(item => namespaceOf(item) === namespace && (
+      item.kind === "Secret" && string(item.metadata.name) === secretName
+      // cert-manager itself creates the Secret of a CA bootstrapped with a Certificate.
+      || item.apiVersion === CERT_MANAGER_API_VERSION && item.kind === "Certificate" && string(item.spec.secretName) === secretName));
     if (!found) findings.push(finding(resource, "ca-secret-not-found", `CA signing Secret ${secretName} was not found in namespace ${namespace}.`, "warning", "secretName"));
   }
   return findings;

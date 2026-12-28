@@ -1,0 +1,52 @@
+# From https://cert-manager.io/docs/usage/post-quantum/ (cert-manager v1.22.0)
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: selfsigned
+  namespace: sandbox
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: mldsa-root
+  namespace: sandbox
+spec:
+  isCA: true
+  commonName: Example ML-DSA-65 root CA
+  secretName: mldsa-root
+  privateKey:
+    algorithm: MLDSA
+    size: 65
+  issuerRef:
+    name: selfsigned
+    kind: Issuer
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: mldsa-ca
+  namespace: sandbox
+spec:
+  ca:
+    secretName: mldsa-root
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: example-com-mldsa
+  namespace: sandbox
+spec:
+  secretName: example-com-mldsa-tls
+  dnsNames:
+    - example.com
+  privateKey:
+    algorithm: MLDSA
+    size: 65
+  usages:
+    - digital signature
+    - server auth
+  issuerRef:
+    name: mldsa-ca
+    kind: Issuer
