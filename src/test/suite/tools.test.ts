@@ -39,6 +39,20 @@ suite("CertView tools", () => {
     assert.ok(!pem.includes("PRIVATE KEY"));
   });
 
+  test("Generate Self-Signed Certificate creates an owner-only .p12", async function () {
+    if (process.platform === "win32") return this.skip();
+    const window = vscode.window as unknown as Record<"showInputBox" | "showQuickPick", unknown>;
+    const { showInputBox, showQuickPick } = window;
+    const answers = ["localhost", "localhost", "30", "generated", "changeit", "changeit"];
+    window.showInputBox = async () => answers.shift();
+    window.showQuickPick = async (items: unknown[]) => items[2];
+    try {
+      const [p12] = await vscode.commands.executeCommand<vscode.Uri[]>("certview.generateSelfSigned", vscode.Uri.file(dir));
+      assert.strictEqual(path.basename(p12.fsPath), "generated.p12");
+      assert.strictEqual(fs.statSync(p12.fsPath).mode & 0o777, 0o600);
+    } finally { Object.assign(window, { showInputBox, showQuickPick }); }
+  });
+
   test("Compare Certificates opens a diff and returns the number of differing fields", async () => {
     const { leaf, root } = keyFixtures();
     fs.writeFileSync(path.join(dir, "a.pem"), leaf);

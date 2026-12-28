@@ -143,28 +143,52 @@ export class ManagedKeystore {
   }
 }
 
-/** Refuses silent replacement and makes a unique sibling .bak before an atomic best-effort rename. */
-export async function writeKeystoreSafely(target: string, data: Uint8Array, overwriteConfirmed: boolean): Promise<string | undefined> {
-  const exists = await fs.promises.stat(target).then(() => true, error => error?.code === "ENOENT" ? false : Promise.reject(error));
+/**
+ * Refuses silent replacement and makes a unique sibling .bak before an atomic best-effort rename.
+ * An existing file keeps its mode, owner and symbolic link; a new one is owner-only unless `newFileMode` says otherwise.
+ */
+export async function writeKeystoreSafely(target: string, data: Uint8Array, overwriteConfirmed: boolean, newFileMode = 0o600): Promise<string | undefined> {
+  const existing = await fs.promises.stat(target).catch(error => error?.code === "ENOENT" ? undefined : Promise.reject(error));
   let backup: string | undefined;
-  if (exists) {
+  if (existing) {
     if (!overwriteConfirmed) throw new Error(`Refusing to overwrite without explicit confirmation: ${target}`);
     backup = await uniqueBackup(target); await fs.promises.copyFile(target, backup, fs.constants.COPYFILE_EXCL);
   }
-  await fs.promises.mkdir(path.dirname(path.resolve(target)), { recursive: true });
-  const temporary = path.join(path.dirname(target), `.${path.basename(target)}.${crypto.randomBytes(8).toString("hex")}.tmp`);
+  const destination = existing ? await fs.promises.realpath(target) : target;
+  await fs.promises.mkdir(path.dirname(path.resolve(destination)), { recursive: true });
+  const temporary = path.join(path.dirname(destination), `.${path.basename(destination)}.${crypto.randomBytes(8).toString("hex")}.tmp`);
   try {
-    await fs.promises.writeFile(temporary, data, { flag: "wx" });
-    try { await fs.promises.rename(temporary, target); }
+    await fs.promises.writeFile(temporary, data, { flag: "wx", mode: existing ? 0o600 : newFileMode });
+    if (existing && !await copyOwnerAndMode(existing, temporary)) {
+      // Only a privileged user can give a file away, so a file owned by someone else is rewritten in place.
+      await fs.promises.rm(temporary);
+      const handle = await fs.promises.open(destination, "r+");
+      try { await handle.writeFile(data); await handle.truncate(data.length); }
+      catch (writeError) { await fs.promises.copyFile(backup!, destination); throw writeError; }
+      finally { await handle.close(); }
+      return backup;
+    }
+    try { await fs.promises.rename(temporary, destination); }
     catch (error) {
       const code = (error as NodeJS.ErrnoException).code;
-      if (!exists || (code !== "EEXIST" && code !== "EPERM")) throw error;
-      await fs.promises.rm(target);
-      try { await fs.promises.rename(temporary, target); }
-      catch (replaceError) { await fs.promises.copyFile(backup!, target); throw replaceError; }
+      if (!existing || (code !== "EEXIST" && code !== "EPERM")) throw error;
+      await fs.promises.rm(destination);
+      try { await fs.promises.rename(temporary, destination); }
+      catch (replaceError) { await fs.promises.copyFile(backup!, destination); throw replaceError; }
     }
   } catch (error) { await fs.promises.rm(temporary, { force: true }); throw error; }
   return backup;
+}
+
+/** Returns false when the current user may not assign the owner or group. */
+async function copyOwnerAndMode(from: fs.Stats, file: string): Promise<boolean> {
+  const own = await fs.promises.stat(file);
+  if (own.uid !== from.uid || own.gid !== from.gid) {
+    try { await fs.promises.chown(file, from.uid, from.gid); }
+    catch (error) { if ((error as NodeJS.ErrnoException).code === "EPERM") return false; throw error; }
+  }
+  await fs.promises.chmod(file, from.mode & 0o777);
+  return true;
 }
 
 async function uniqueBackup(target: string): Promise<string> {
