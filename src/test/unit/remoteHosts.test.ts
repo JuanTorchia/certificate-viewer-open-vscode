@@ -58,6 +58,33 @@ suite("Remote hosts scanner", () => {
     assert.strictEqual(result.urgency, 2);
   });
 
+  test("reports a chain sent with its private root as untrusted", async () => {
+    const { leaf, intermediate, root, leafKey } = keyFixtures();
+    const server = tls.createServer({ key: leafKey, cert: leaf + intermediate + root }, socket => socket.end());
+    await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+    try {
+      const { port } = server.address() as net.AddressInfo;
+      const [result] = await scanRemoteHosts([{ host: "127.0.0.1", port, sni: "keys.example.test", line: 1 }]);
+      assert.deepStrictEqual(result.statuses, ["untrusted"], result.error);
+      assert.strictEqual(result.urgency, 3);
+    } finally {
+      server.close();
+    }
+  });
+
+  test("reports untrusted only when no other status explains it", () => {
+    const { leaf, intermediate, root } = keyFixtures();
+    const assess = (pems: string[], trusted: boolean, now?: number): string[] => assessRemoteHost(
+      { host: "keys.example.test", port: 443, line: 1 },
+      { ders: pems.map(pem => new crypto.X509Certificate(pem).raw), checkedName: "keys.example.test", trusted, hostnameMatch: true },
+      now,
+    ).statuses;
+    assert.deepStrictEqual(assess([leaf, intermediate, root], true), ["OK"]);
+    assert.deepStrictEqual(assess([leaf, intermediate], false), ["incomplete chain"]);
+    assert.deepStrictEqual(assess([root], false), ["self-signed"]);
+    assert.deepStrictEqual(assess([leaf, intermediate, root], false, Date.now() + 400 * 86_400_000), ["expired"]);
+  });
+
   test("scans a server with an internationalized name without a false mismatch", async () => {
     const { cert, key } = selfSignedServer("xn--bcher-kva.localhost");
     const server = tls.createServer({ key, cert }, socket => socket.end());

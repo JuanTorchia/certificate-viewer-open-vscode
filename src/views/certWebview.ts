@@ -4,6 +4,7 @@ import { ParsedDocument } from "../models/parsedDocument";
 import { CertificateInfo, getCertificateStatus, summarizeValidity } from "../models/certificate";
 import { CsrInfo } from "../parsers/csrParser";
 import { describeValidity, formatDate, formatRelativeExpiry, getCertDisplayName } from "../utils/formatters";
+import { issuerIndexes } from "../parsers/certificateRelations";
 import { BundleReview } from "../parsers/bundleReview";
 import { ChainConnection } from "../tools/hostChain";
 import { publicTlsLifetime } from "../models/publicTlsLifetime";
@@ -152,9 +153,9 @@ function serializeValidity(certs: CertificateInfo[], warningDays: number): Recor
 function buildPayload(doc: ParsedDocument, warningDays: number, revocation?: RevocationResult[]): Record<string, unknown> {
   switch (doc.type) {
     case "certificates":
-      return { type: "certificates", certs: doc.items.map((c, index) => serializeCert(c, warningDays, revocation?.[index])), warningDays, keystore: doc.keystore, validity: serializeValidity(doc.items, warningDays), unreadable: doc.unreadable };
+      return { type: "certificates", certs: serializeCerts(doc.items, warningDays, revocation), warningDays, keystore: doc.keystore, validity: serializeValidity(doc.items, warningDays), unreadable: doc.unreadable };
     case "bundle":
-      return { type: "bundle", certs: doc.certificates.map((c, index) => serializeCert(c, warningDays, revocation?.[index])), keys: doc.keys, warningDays, validity: serializeValidity(doc.certificates, warningDays), unreadable: doc.unreadable };
+      return { type: "bundle", certs: serializeCerts(doc.certificates, warningDays, revocation), keys: doc.keys, warningDays, validity: serializeValidity(doc.certificates, warningDays), unreadable: doc.unreadable };
     case "csr":
       return { type: "csr", csrs: doc.items.map(serializeCsr) };
     case "crl":
@@ -192,6 +193,11 @@ function serializeCsr(csr: CsrInfo): Record<string, unknown> {
     sans: csr.subjectAltNames,
     requestedExtensions: csr.requestedExtensions,
   };
+}
+
+function serializeCerts(certs: CertificateInfo[], warningDays: number, revocation?: RevocationResult[]): Record<string, unknown>[] {
+  const issuers = issuerIndexes(certs);
+  return certs.map((cert, index) => ({ ...serializeCert(cert, warningDays, revocation?.[index]), issuerIndex: issuers[index] }));
 }
 
 function serializeCert(cert: CertificateInfo, warningDays: number, revocation?: RevocationResult): Record<string, unknown> {

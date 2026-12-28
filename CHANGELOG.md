@@ -6,11 +6,21 @@ All notable changes to CertView are documented here.
 
 ### Fixed
 
+- The keystore manager writes PKCS#12 truststores that Java can read. After a rename, an import, a password change or a conversion, `keytool -list` showed 0 entries, because certificates without a private key lacked the attribute the JDK uses to recognise them. Rewriting an affected file with this version repairs it.
+- Opening a PKCS#12 written by `keytool` keeps the whole certificate chain of each private key. Converting it to JKS kept only the leaf and listed the CAs as separate entries.
+- JKS aliases are written in lowercase, as `keytool` does. An alias such as `My Server` could not be found by Java. Two aliases that differ only in case are now rejected, because Java treats them as one entry.
+
 - A `.pem` file without a certificate is no longer reported as broken. OpenSSH private keys saved as `.pem` show their type, size and `SHA256:` fingerprint, like the same file saved as `.key`, instead of `DECODER routines::unsupported`. Files that hold only DH, DSA or EC parameters (`openssl dhparam`, `dsaparam`, `ecparam`) show the parameter size or curve instead of `No CERTIFICATE blocks found in the file.` Neither adds an error to the Problems panel or an error icon to the Certificates explorer.
 
 - PEM files saved as UTF-16 with a byte order mark, which is what `>` writes in Windows PowerShell 5.1, open instead of failing with `wrong tag`. The Certificate Radar chain-order check and the bundle review read them too.
 - A binary PKCS#7 bundle saved as `.cer`, `.crt`, `.der` or `.pem` opens like the same file saved as `.p7b`, recognised by its content. PEM text saved as `.der` opens as well.
 - `X9.42 DH PARAMETERS` files (`openssl genpkey -genparam -algorithm DHX`) show the parameter size like other DH parameters instead of an error.
+- cert-manager 1.22 `Certificate` resources with `algorithm: MLDSA` are no longer reported as unsupported. The bundled schema is generated from the v1.22.0 CRDs, and an ML-DSA `size` other than 44, 65 or 87 is reported.
+- A `Certificate` that repeats a name in `dnsNames` gets a warning. The cert-manager 1.22 webhook rejects it.
+- A CA `Issuer` whose Secret is created by a `Certificate` in the workspace is no longer reported as missing its signing Secret.
+- Remote Hosts Radar shows `untrusted` when a server sends a complete chain that ends in a root VS Code does not trust, such as a private CA. It showed `OK`.
+
+- A file with unrelated certificates, such as a CA bundle, is no longer shown as a chain. The summary links certificates only when one signed the other, wherever it is in the file, and is titled *Certificates in This File* when some are unrelated. The Problems panel no longer reports `Issuer certificate is not marked as a CA`, an issuer mismatch or an exceeded path length between unrelated certificates.
 
 - PKCS#12 files open when the password has characters outside ASCII, such as `ñ`, `€` or an emoji. CertView reported a wrong password for files written by OpenSSL, `keytool` and CertView itself with AES encryption.
 

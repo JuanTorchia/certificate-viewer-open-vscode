@@ -5,18 +5,20 @@ import { certManagerHover, parseCertManagerResources, parseManifestResources, va
 
 suite("cert-manager", (): void => {
   test("bundles the versioned official CRD catalog", (): void => {
-    const schema = JSON.parse(fs.readFileSync(path.join(__dirname, "../../../catalog/cert-manager/v1.21.3/schema.json"), "utf8")) as {
+    const schema = JSON.parse(fs.readFileSync(path.join(__dirname, "../../../catalog/cert-manager/v1.22.0/schema.json"), "utf8")) as {
       allOf: Array<{ then?: { properties?: { spec?: { properties?: Record<string, unknown> } } } }>;
       "x-certview-catalog": { certManagerVersion: string; sha256: Record<string, string> };
     };
-    assert.strictEqual(schema["x-certview-catalog"].certManagerVersion, "v1.21.3");
+    assert.strictEqual(schema["x-certview-catalog"].certManagerVersion, "v1.22.0");
     assert.strictEqual(Object.keys(schema["x-certview-catalog"].sha256).length, 4);
     assert.strictEqual(schema.allOf.length, 4);
     assert.ok(schema.allOf[0].then?.properties?.spec?.properties?.secretName);
+    const privateKey = schema.allOf[0].then?.properties?.spec?.properties?.privateKey as { properties: { algorithm: { enum: string[] } } };
+    assert.ok(privateKey.properties.algorithm.enum.includes("MLDSA"));
   });
 
   test("official cert-manager tutorial examples produce no findings", (): void => {
-    for (const fixture of ["official-examples.yaml", "upstream-resources.yaml"]) {
+    for (const fixture of ["official-examples.yaml", "upstream-resources.yaml", "post-quantum.yaml"]) {
       const text = fs.readFileSync(path.join(__dirname, `../fixtures/cert-manager/${fixture}`), "utf8");
       const resources = parseManifestResources(text);
       assert.deepStrictEqual(validateCertManagerResources(text, { resources, complete: true }), [], fixture);
@@ -60,6 +62,24 @@ spec:
       "issuer-not-found",
       "secret-host-mismatch",
     ]));
+  });
+
+  const certificateFindings = (spec: string): string[] => {
+    const text = `apiVersion: cert-manager.io/v1\nkind: Certificate\nmetadata: { name: api }\nspec:\n${spec}`;
+    return validateCertManagerResources(text, { resources: [], complete: false }).map(finding => `${finding.code}@${text.slice(finding.start, finding.end)}`);
+  };
+
+  test("checks the ML-DSA parameter set and still reports unknown algorithms", (): void => {
+    const key = (algorithm: string, size: number): string[] => certificateFindings(`  dnsNames: [a.example.com]\n  privateKey:\n    algorithm: ${algorithm}\n    size: ${size}\n`);
+    for (const size of [44, 65, 87]) assert.deepStrictEqual(key("MLDSA", size), []);
+    assert.deepStrictEqual(key("MLDSA", 2048), ["unsupported-mldsa-size@size"]);
+    assert.deepStrictEqual(key("DSA", 2048), ["unsupported-key-algorithm@algorithm"]);
+  });
+
+  test("reports duplicate dnsNames as the cert-manager 1.22 webhook does", (): void => {
+    assert.deepStrictEqual(certificateFindings("  dnsNames: [a.example.com, b.example.com, a.example.com]\n"), ["duplicate-dns-names@dnsNames"]);
+    assert.deepStrictEqual(certificateFindings("  dnsNames: [a.example.com, A.example.com, '*.example.com']\n"), []);
+    assert.deepStrictEqual(certificateFindings("  dnsNames:\n    - {{ .Values.first }}\n    - {{ .Values.other }}\n"), []);
   });
 
   test("validates ACME credential refs and CA Secrets conservatively", (): void => {
