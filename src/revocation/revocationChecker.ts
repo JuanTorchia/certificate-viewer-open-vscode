@@ -6,10 +6,11 @@ import * as forge from "node-forge";
 import { AsnParser, AsnSerializer, OctetString } from "@peculiar/asn1-schema";
 import { BasicOCSPResponse, CertID, OCSPRequest, OCSPResponse, OCSPResponseStatus, Request, TBSRequest, id_pkix_ocsp_basic } from "@peculiar/asn1-ocsp";
 import { AlgorithmIdentifier } from "@peculiar/asn1-x509";
-import { X509Certificate as PeculiarCertificate, X509Crl } from "@peculiar/x509";
+import { X509Certificate as PeculiarCertificate, type X509Crl } from "@peculiar/x509";
 import { CertificateInfo } from "../models/certificate";
 import { isShortLivedSubscriber } from "../models/publicTlsLifetime";
 import { certificatePublicKey } from "../parsers/certParser";
+import { readCrl } from "./crlReader";
 
 export type RevocationStatus = "good" | "revoked" | "unknown";
 export interface RevocationResult {
@@ -75,30 +76,50 @@ async function attempt(check: () => Promise<RevocationResult>, method: Revocatio
 
 async function checkCrl(certificate: CertificateInfo, issuer: CertificateInfo, url: string): Promise<RevocationResult> {
   const body = await download(url, { Accept: "application/pkix-crl, application/x-pkcs7-crl" });
-  const crl = new X509Crl(body);
-  const issuerCertificate = new PeculiarCertificate(issuer.pem);
-  if (!await crl.verify({ publicKey: issuerCertificate }, webcrypto)) throw new Error("CRL signature does not validate with the issuer certificate.");
+  const { crl, entry } = readCrl(body, certificateParts(certificate.pem).serial);
+  // Pass the key, not the certificate: with a certificate the library assumes the CRL uses the hash that signed it.
+  const issuerKey = new PeculiarCertificate(issuer.pem).publicKey;
+  if (!await crl.verify({ publicKey: issuerKey }, webcrypto)) throw new Error("CRL signature does not validate with the issuer certificate.");
   if (crl.thisUpdate.getTime() > Date.now() + 5 * 60 * 1000) throw new Error("CRL thisUpdate is in the future.");
   if (crl.nextUpdate && crl.nextUpdate.getTime() < Date.now()) throw new Error(`CRL is stale (nextUpdate ${crl.nextUpdate.toISOString()}).`);
-  const entry = crl.findRevoked(new PeculiarCertificate(certificate.pem));
   return entry
     ? result("revoked", "CRL", `Revoked on ${entry.revocationDate.toISOString()}${entry.reason === undefined ? "" : ` (reason ${entry.reason})`}.`, url)
     : result("good", "CRL", `Serial is not present in the issuer CRL${crl.nextUpdate ? `; next update ${crl.nextUpdate.toISOString()}` : ""}.`, url);
 }
 
+/** The responder answered without a status for the certificate, so another request may still get one. */
+class RequestRejected extends Error {}
+
+/**
+ * The CertID hash only identifies the issuer; the response signature authenticates the answer. Most public
+ * responders index certificates by SHA-1 and reject SHA-256 (RFC 9919), which is kept for those that dropped SHA-1.
+ */
 async function checkOcsp(certificate: CertificateInfo, issuer: CertificateInfo, url: string): Promise<RevocationResult> {
-  const id = certificateId(certificate.pem, issuer.pem);
+  try {
+    return await requestOcsp(certificate, issuer, url, "sha1");
+  } catch (rejection) {
+    if (!(rejection instanceof RequestRejected)) throw rejection;
+    try {
+      return await requestOcsp(certificate, issuer, url, "sha256");
+    } catch (error) {
+      throw error instanceof RequestRejected ? rejection : error;
+    }
+  }
+}
+
+async function requestOcsp(certificate: CertificateInfo, issuer: CertificateInfo, url: string, hash: CertIdHash): Promise<RevocationResult> {
+  const id = certificateId(certificate.pem, issuer.pem, hash);
   const request = new OCSPRequest({ tbsRequest: new TBSRequest({ requestList: [new Request({ reqCert: id })] }) });
   const encoded = Buffer.from(AsnSerializer.serialize(request));
   const body = await download(url, { "Content-Type": "application/ocsp-request", Accept: "application/ocsp-response" }, encoded);
   const response = AsnParser.parse(body, OCSPResponse);
   if (response.responseStatus !== OCSPResponseStatus.successful || !response.responseBytes) {
-    throw new Error(`OCSP responder returned status ${response.responseStatus}.`);
+    throw new RequestRejected(`OCSP responder returned status ${response.responseStatus}.`);
   }
   if (response.responseBytes.responseType !== id_pkix_ocsp_basic) throw new Error(`Unsupported OCSP response type ${response.responseBytes.responseType}.`);
   const basic = AsnParser.parse(response.responseBytes.response.buffer, BasicOCSPResponse);
   const single = basic.tbsResponseData.responses.find(item => sameCertId(item.certID, id));
-  if (!single) throw new Error("OCSP response does not contain the requested certificate ID.");
+  if (!single) throw new RequestRejected("OCSP response does not contain the requested certificate ID.");
   const now = Date.now();
   if (basic.tbsResponseData.producedAt.getTime() > now + 5 * 60 * 1000) throw new Error("OCSP producedAt is in the future.");
   if (single.thisUpdate.getTime() > now + 5 * 60 * 1000) throw new Error("OCSP thisUpdate is in the future.");
@@ -124,20 +145,24 @@ async function checkOcsp(certificate: CertificateInfo, issuer: CertificateInfo, 
   return result("unknown", "OCSP", "Responder returned unknown status.", url);
 }
 
-function certificateId(certificatePem: string, issuerPem: string): CertID {
+const CERT_ID_HASH_OIDS = { sha1: "1.3.14.3.2.26", sha256: "2.16.840.1.101.3.4.2.1" };
+type CertIdHash = keyof typeof CERT_ID_HASH_OIDS;
+
+function certificateId(certificatePem: string, issuerPem: string, hash: CertIdHash): CertID {
   const certificate = certificateParts(certificatePem);
   const issuer = certificateParts(issuerPem);
-  // RFC 9919 requires SHA-256 for high-volume OCSP CertificateID issuer hashes.
   return new CertID({
-    hashAlgorithm: new AlgorithmIdentifier({ algorithm: "2.16.840.1.101.3.4.2.1", parameters: null }),
-    issuerNameHash: new OctetString(crypto.createHash("sha256").update(issuer.subject).digest()),
-    issuerKeyHash: new OctetString(crypto.createHash("sha256").update(issuer.subjectPublicKey).digest()),
+    hashAlgorithm: new AlgorithmIdentifier({ algorithm: CERT_ID_HASH_OIDS[hash], parameters: null }),
+    issuerNameHash: new OctetString(crypto.createHash(hash).update(issuer.subject).digest()),
+    issuerKeyHash: new OctetString(crypto.createHash(hash).update(issuer.subjectPublicKey).digest()),
     serialNumber: Uint8Array.from(certificate.serial).buffer,
   });
 }
 
 function certificateParts(pem: string): { serial: Buffer; subject: Buffer; subjectPublicKey: Buffer } {
-  const root = forge.asn1.fromDer(Buffer.from(pem.replace(/-----[^-]+-----|\s/g, ""), "base64").toString("binary"));
+  const der = Buffer.from(pem.replace(/-----[^-]+-----|\s/g, ""), "base64").toString("binary");
+  // Decoded bit strings turn an RSA public key into a node tree instead of the bytes that issuerKeyHash covers.
+  const root = forge.asn1.fromDer(forge.util.createBuffer(der), { decodeBitStrings: false } as unknown as boolean);
   const tbs = (root.value as forge.asn1.Asn1[])[0];
   const values = tbs.value as forge.asn1.Asn1[];
   const offset = values[0].tagClass === forge.asn1.Class.CONTEXT_SPECIFIC ? 1 : 0;
@@ -184,7 +209,12 @@ function download(urlText: string, headers: Record<string, string>, body?: Buffe
         void download(new URL(response.headers.location, url).toString(), headers, body, redirects + 1).then(resolve, reject);
         return;
       }
-      if (response.statusCode !== 200) { response.resume(); reject(new Error(`Revocation endpoint returned HTTP ${response.statusCode}.`)); return; }
+      if (response.statusCode !== 200) {
+        response.resume();
+        const message = `Revocation endpoint returned HTTP ${response.statusCode}.`;
+        reject(response.statusCode && response.statusCode >= 400 && response.statusCode < 500 ? new RequestRejected(message) : new Error(message));
+        return;
+      }
       const chunks: Buffer[] = [];
       let size = 0;
       response.on("data", (chunk: Buffer) => { size += chunk.length; if (size > MAX_RESPONSE_BYTES) request.destroy(new Error("Revocation response exceeds 10 MiB.")); else chunks.push(chunk); });
