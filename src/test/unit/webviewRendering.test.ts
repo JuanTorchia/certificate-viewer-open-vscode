@@ -268,6 +268,14 @@ suite("webview rendering safety", () => {
     assert.ok(!html.includes("forgetPassword"), html);
   });
 
+  test("shows the notice of a keystore without certificates", () => {
+    const run = runWebview({ type: "certificates", certs: [], warningDays: 30, keystore: { type: "PKCS#12", notice: "It holds no certificates <img src=x>" } });
+    const html = run.elements.get("keystore")!.innerHTML;
+    assertNoRawHostileMarkup(html);
+    assert.ok(html.includes('class="banner warn"'), html);
+    assert.ok(html.includes("It holds no certificates"), html);
+  });
+
   test("shows a file validity banner for files with several certificates", () => {
     const run = runWebview({
       ...(certificateTabsPayload() as Record<string, unknown>),

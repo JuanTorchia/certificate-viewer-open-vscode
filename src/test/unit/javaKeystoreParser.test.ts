@@ -136,6 +136,14 @@ suite("keystoreDocument", () => {
     assert.ok(!isKeystoreFile("a.pem"));
   });
 
+  test("opens stores without certificates and says so", () => {
+    for (const store of [buildJavaKeystore("JKS", "pw", []), buildJavaKeystore("JCEKS", "pw", [{ kind: "secret-key", alias: "token" }])]) {
+      const doc = openKeystore(store, "pw");
+      assert.deepStrictEqual(doc.pems, []);
+      assert.match(doc.keystore.notice ?? "", /holds no certificates/);
+    }
+  });
+
   test("treats JKS and PKCS#12 password failures alike", () => {
     const store = buildJavaKeystore("JKS", "pw", []);
     assert.throws(() => openKeystore(store, "nope"), (error: unknown) => isKeystorePasswordError(error));
