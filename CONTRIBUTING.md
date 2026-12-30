@@ -138,7 +138,7 @@ Current classification (all are safe-minimum ranges, not exact clamps):
 | `undici` | `^8.11.2` | Publishing HTTP tooling |
 | `uuid` | `^14.0.1` | Publishing tooling identifiers |
 | `glob` | `^14.0.6` | Package/test file discovery |
-| `minimatch` | `^11.0.10` | Tooling glob matching; patched escape and preprocessing behavior |
+| `minimatch` | `^11.0.25` | Tooling glob matching; patched escape and preprocessing behavior |
 
 These ranges retain the already-reviewed major lines; they do not establish
 that every historical cross-major override is compatible with every future
@@ -155,7 +155,7 @@ range and current advisories before adding a new override.
 
 Minimatch is the deliberate cross-major exception. Its 10.x line has no release
 that fixes the current escape and preprocessing advisories, so the override keeps
-all development and publishing tools on 11.0.10 or newer within major 11.
+all development and publishing tools on 11.0.25 or newer within major 11.
 `scripts/check-tooling-backports.cjs` checks the CommonJS and ESM entry points,
 the matching API used by current consumers, and regressions for both advisories.
 A new cross-major override or source patch must document its compatibility reason,

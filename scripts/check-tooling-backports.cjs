@@ -2,11 +2,10 @@
 const { readdirSync } = require('node:fs');
 const { resolve } = require('node:path');
 const { spawnSync } = require('node:child_process');
-const entries = readdirSync('node_modules/.pnpm').filter(name => {
-  const match = /^minimatch@11\.0\.(\d+)(?:_|$)/.exec(name);
-  return match !== null && Number(match[1]) >= 10;
-});
+const entries = readdirSync('node_modules/.pnpm').filter(name => /^minimatch@11\.0\.\d+(?:_|$)/.test(name));
 if (entries.length === 0) throw new Error('Review the minimatch security floor after dependency changes');
+const vulnerable = entries.filter(name => Number(/^minimatch@11\.0\.(\d+)/.exec(name)[1]) < 25);
+if (vulnerable.length > 0) throw new Error(`Vulnerable minimatch versions installed: ${vulnerable.join(', ')}`);
 for (const entry of entries) {
   const location = resolve('node_modules/.pnpm', entry, 'node_modules/minimatch');
   for (const format of ['commonjs', 'esm']) {
