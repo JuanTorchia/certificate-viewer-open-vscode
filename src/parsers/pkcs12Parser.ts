@@ -4,6 +4,7 @@ import { parseCertificateFile } from "./certParser";
 import { CertificateInfo } from "../models/certificate";
 import { assertWithinInputLimit, MAX_CERTIFICATES, MAX_PKCS12_KDF_ITERATIONS } from "./limits";
 
+const SECRET_BAG_OID = "1.2.840.113549.1.12.10.1.5";
 const CMS_DATA_OID = "1.2.840.113549.1.7.1";
 const PBES2_OID = "1.2.840.113549.1.5.13";
 const PBKDF2_OID = "1.2.840.113549.1.5.12";
@@ -108,13 +109,28 @@ export function parsePkcs12(raw: Uint8Array, password: string): CertificateInfo[
 }
 
 export function extractPkcs12CertPems(raw: Uint8Array, password: string): string[] {
-  const p12 = openPfx(raw, password);
+  return readPkcs12Certificates(raw, password).pems;
+}
+
+export interface Pkcs12Certificates {
+  pems: string[];
+  /** Certificates that belong to no private key and lack the attribute Java needs to list them. */
+  ignoredByJava: number;
+}
+
+/** Secret keys are skipped: they hold no certificate and are never decrypted. */
+export function readPkcs12Certificates(raw: Uint8Array, password: string): Pkcs12Certificates {
+  const p12 = openPfx(raw, password, { skipSecretKeys: true });
   const pems: string[] = [];
+  let unmarked = 0;
+  let hasPrivateKey = false;
   for (const sc of p12.safeContents) {
     for (const bag of sc.safeBags) {
       if (bag.type !== forge.pki.oids.certBag) {
+        hasPrivateKey = true;
         continue;
       }
+      if ((bag.attributes as Record<string, unknown> | undefined)?.trustedKeyUsage === undefined) unmarked++;
       try {
         // node-forge decodes only RSA certificates; for EC and others it keeps the raw ASN.1.
         if (bag.cert) pems.push(forge.pki.certificateToPem(bag.cert));
@@ -127,7 +143,8 @@ export function extractPkcs12CertPems(raw: Uint8Array, password: string): string
       }
     }
   }
-  return pems;
+  // With a private key, unmarked certificates are normally its chain.
+  return { pems, ignoredByJava: hasPrivateKey ? 0 : unmarked };
 }
 
 export interface ManagedPkcs12Entry {
@@ -205,7 +222,7 @@ export function readPkcs12Entries(raw: Uint8Array, password: string): ManagedPkc
   return entries;
 }
 
-function openPfx(raw: Uint8Array, password: string): forge.pkcs12.Pkcs12Pfx {
+function openPfx(raw: Uint8Array, password: string, options: { skipSecretKeys?: boolean } = {}): forge.pkcs12.Pkcs12Pfx {
   assertWithinInputLimit(raw.byteLength, "PKCS#12 file");
   let pfx: forge.asn1.Asn1;
   try {
@@ -219,8 +236,35 @@ function openPfx(raw: Uint8Array, password: string): forge.pkcs12.Pkcs12Pfx {
   try {
     return forge.pkcs12.pkcs12FromAsn1(verified, false, password);
   } catch (error) {
+    // node-forge rejects secret bags, but only after checking the MAC, so the copy without them can go without it.
+    if (!options.skipSecretKeys || (error as { oid?: unknown }).oid !== SECRET_BAG_OID) throw classifyForgeError(error);
+  }
+  try {
+    return forge.pkcs12.pkcs12FromAsn1(withoutSecretBags(verified), false, password);
+  } catch (error) {
     throw classifyForgeError(error);
   }
+}
+
+/** Removes secret bags from the unencrypted safe contents, where the JDK writes them, together with the MAC that covered them. */
+function withoutSecretBags(pfx: forge.asn1.Asn1): forge.asn1.Asn1 {
+  const pfxValues = asn1Children(pfx)!;
+  const contentInfos = asn1Children(decodeDataContentInfo(pfxValues[1])) ?? [];
+  const kept = contentInfos.map(contentInfo => {
+    const bags = asn1Children(decodeDataContentInfo(contentInfo));
+    return bags ? dataContentInfo(bags.filter(bag => asn1Oid(asn1Children(bag)?.[0]) !== SECRET_BAG_OID)) : contentInfo;
+  });
+  return forge.asn1.create(pfx.tagClass, pfx.type, true, [pfxValues[0], dataContentInfo(kept)]);
+}
+
+function dataContentInfo(sequence: forge.asn1.Asn1[]): forge.asn1.Asn1 {
+  const { Class, Type, create, oidToDer, toDer } = forge.asn1;
+  return create(Class.UNIVERSAL, Type.SEQUENCE, true, [
+    create(Class.UNIVERSAL, Type.OID, false, oidToDer(CMS_DATA_OID).getBytes()),
+    create(Class.CONTEXT_SPECIFIC, 0, true, [
+      create(Class.UNIVERSAL, Type.OCTETSTRING, false, toDer(create(Class.UNIVERSAL, Type.SEQUENCE, true, sequence)).getBytes()),
+    ]),
+  ]);
 }
 
 function classifyForgeError(error: unknown): unknown {

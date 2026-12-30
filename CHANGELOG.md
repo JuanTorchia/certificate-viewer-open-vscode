@@ -27,6 +27,12 @@ All notable changes to CertView are documented here.
 
 - PKCS#12 files open when the password has characters outside ASCII, such as `ñ`, `€` or an emoji. CertView reported a wrong password for files written by OpenSSL, `keytool` and CertView itself with AES encryption.
 
+- Opening a keystore without certificates no longer looks like a failure. PKCS#12 files with secret keys (`keytool -genseckey`) failed with `Unsupported PKCS#12 SafeBag type`, even when they also had certificates. They open now, and a store without certificates says that Java trusts nothing when it uses it as a truststore. A PKCS#12 made with `openssl pkcs12 -export -nokeys` gets a warning that Java ignores its certificates, with how to fix it.
+
+- **Check Workspace Revocation Status** and the chain check work with large CRLs. A CRL with more than about 1,300 entries failed with `Maximum ASN.1 node count exceeded`, so certificates from GitHub, Google, Let's Encrypt and others were reported as `unknown`, including revoked ones. The 10 MiB download limit and the signature check are unchanged.
+- OCSP works with issuers that have an RSA key. The request identified the issuer with a wrong key hash, so every responder rejected it and the check depended on the CRL. Requests now use a SHA-1 certificate ID, which DigiCert, Amazon, GoDaddy, Microsoft and Sectigo require, and are repeated with SHA-256 when a responder rejects it.
+- A CRL signed with a different hash than its issuer's own certificate is verified correctly instead of being reported as badly signed.
+
 ### Changed
 
 - The rating prompt can appear after 3 distinct days of use and 7 days since the first use, instead of 5 and 14. It is still shown at most twice, never in the first session, and "Later", "Don't ask again" and `certview.ratingPrompt.enabled` work as before.

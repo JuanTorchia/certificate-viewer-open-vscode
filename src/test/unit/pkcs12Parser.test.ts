@@ -5,6 +5,8 @@ import * as os from "os";
 import * as path from "path";
 import * as crypto from "crypto";
 import * as forge from "node-forge";
+import { isKeystorePasswordError, openKeystore } from "../../parsers/keystoreDocument";
+import { ManagedKeystore } from "../../tools/keystoreManagement";
 import { extractPkcs12CertPems, inspectPkcs12Algorithms, parsePkcs12, Pkcs12PasswordError, Pkcs12UnsupportedMacError, readPkcs12Entries } from "../../parsers/pkcs12Parser";
 
 const FIXTURES = path.resolve(__dirname, "../fixtures/certs/malformed/pkcs12");
@@ -391,3 +393,44 @@ function pkcs12PbeAlgorithm(iterations: string, oid = "1.2.840.113549.1.12.1.3")
     ]),
   ]);
 }
+
+// Fixtures: `openssl pkcs12 -export -nokeys`, `keytool -genseckey`, and the latter plus `keytool -importcert`.
+suite("pkcs12Parser — stores without certificates for Java", () => {
+  test("shows the certificates of a -nokeys store and warns that Java ignores them", () => {
+    const { pems, keystore } = openKeystore(readPbmac1("nokeys.p12"), "changeit");
+    assert.strictEqual(pems.length, 1);
+    assert.match(keystore.notice ?? "", /^Java ignores the certificates in this file/);
+  });
+
+  test("changing the password in the keystore manager clears the -nokeys warning", () => {
+    const { pems, keystore } = openKeystore(ManagedKeystore.open(readPbmac1("nokeys.p12"), "changeit").bytes("changed"), "changed");
+    assert.strictEqual(pems.length, 1);
+    assert.strictEqual(keystore.notice, undefined);
+  });
+
+  test("opens a store with only a secret key and says it holds no certificates", () => {
+    const { pems, keystore } = openKeystore(readPbmac1("secret-only.p12"), "changeit");
+    assert.deepStrictEqual(pems, []);
+    assert.match(keystore.notice ?? "", /holds no certificates/);
+  });
+
+  test("reads the certificates stored next to a secret key", () => {
+    const { pems, keystore } = openKeystore(readPbmac1("secret-and-cert.p12"), "changeit");
+    assert.strictEqual(pems.length, 1);
+    assert.strictEqual(keystore.notice, undefined);
+  });
+
+  test("still rejects a wrong password for each of them", () => {
+    for (const name of ["nokeys.p12", "secret-only.p12", "secret-and-cert.p12"]) {
+      for (const password of ["", "wrong"]) assert.throws(() => openKeystore(readPbmac1(name), password), isKeystorePasswordError, name);
+    }
+  });
+
+  test("the keystore manager refuses a store with secret keys instead of dropping them", () => {
+    assert.throws(() => readPkcs12Entries(readPbmac1("secret-and-cert.p12"), "changeit"), /Unsupported PKCS#12 SafeBag type/);
+  });
+
+  test("does not warn about a private key with its chain", () => {
+    assert.strictEqual(openKeystore(readPbmac1("pbmac1-sha256.p12"), "changeit").keystore.notice, undefined);
+  });
+});
