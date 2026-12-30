@@ -6,6 +6,7 @@ All notable changes to CertView are documented here.
 
 ### Fixed
 
+- All development and publishing dependency chains now resolve minimatch 11.0.25 or newer, including the VSCE and ESLint copies that a partial lockfile refresh left vulnerable.
 - The keystore manager writes PKCS#12 truststores that Java can read. After a rename, an import, a password change or a conversion, `keytool -list` showed 0 entries, because certificates without a private key lacked the attribute the JDK uses to recognise them. Rewriting an affected file with this version repairs it.
 - Opening a PKCS#12 written by `keytool` keeps the whole certificate chain of each private key. Converting it to JKS kept only the leaf and listed the CAs as separate entries.
 - JKS aliases are written in lowercase, as `keytool` does. An alias such as `My Server` could not be found by Java. Two aliases that differ only in case are now rejected, because Java treats them as one entry.
