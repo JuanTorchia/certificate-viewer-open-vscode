@@ -468,7 +468,7 @@
         element('span', { class: 'val' }, ['Saved in VS Code secret storage', element('button', { class: 'copy-btn', 'data-action': 'forgetPassword' }, 'Forget saved password')])
       ])
       : null;
-    setContent('keystore', section('keystore', title, [rows, forget]));
+    setContent('keystore', section('keystore', title, [keystore.notice ? element('div', { class: 'banner warn' }, keystore.notice) : null, rows, forget]));
     var root = document.getElementById('keystore');
     if (!root || root.dataset.actionsWired === 'true') return;
     root.dataset.actionsWired = 'true';
