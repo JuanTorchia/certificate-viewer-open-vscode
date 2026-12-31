@@ -270,7 +270,7 @@ CRL files open with issuer and update timestamps — no more decoding DER by han
 
 ## Keystores
 
-PKCS#12 (`.p12`, `.pfx`), JKS and JCEKS keystores (`.jks`, `.jceks`, `.keystore`) open in the viewer with every certificate they hold and a list of their entries by alias. The viewer lists private and secret key entries by alias only and never exposes key bytes. The separately invoked keystore manager can decrypt a private-key entry after its password prompt and export it only after an additional unencrypted-key warning; secret keys are never decrypted or exported. The JKS/JCEKS reader is CertView's own and checks the store's integrity digest with the password; BKS and UBER keystores are not supported.
+PKCS#12 (`.p12`, `.pfx`), JKS and JCEKS keystores (`.jks`, `.jceks`, `.keystore`, `.truststore` and the JDK `cacerts`) open in the viewer with every certificate they hold and a list of their entries by alias. The viewer lists private and secret key entries by alias only and never exposes key bytes. The separately invoked keystore manager can decrypt a private-key entry after its password prompt and export it only after an additional unencrypted-key warning; secret keys are never decrypted or exported. The JKS/JCEKS reader is CertView's own and checks the store's integrity digest with the password; BKS and UBER keystores are not supported.
 
 Stores without a password open directly. Otherwise CertView asks for the password, and after a successful open offers to **remember** it. Remembered passwords are kept only in VS Code's secret storage (the operating system keychain), keyed by file, and only when you choose *Remember*. A remembered password that stops working is forgotten and you are asked again; **Forget saved password** in the viewer removes it.
 
@@ -315,7 +315,7 @@ The tools never overwrite a file: when `name.pem` exists they write `name-2.pem`
 | `.crl` | Certificate Revocation List |
 | `.csr` | Certificate Signing Request (PKCS#10) |
 | `.p12` `.pfx` | PKCS#12 keystore — password prompt if protected |
-| `.jks` `.jceks` `.keystore` | Java keystore (JKS or JCEKS, recognised by content; a `.keystore` that is PKCS#12 also opens) |
+| `.jks` `.jceks` `.keystore` `.truststore` `cacerts` | Java keystore (JKS, JCEKS or PKCS#12, recognised by content). The default password of a JDK `cacerts` is `changeit`; recent JDKs ship it without one |
 | `.key` `.pub` | PEM or DER public keys and unencrypted private keys, plus encrypted private-key detection without decryption prompts; OpenSSH, RFC 4716, minisign, WireGuard and OpenPGP keys are recognised |
 | `.jwk` | JSON Web Key public keys |
 

@@ -1,6 +1,7 @@
 import * as crypto from "crypto";
 import * as vscode from "vscode";
 import { findEmbeddedCertificates } from "../parsers/certificateText";
+import { subjectAltNamesText } from "../parsers/certParser";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -91,7 +92,7 @@ function summarize(der: Uint8Array): CertificateSummary | undefined {
     issuer: oneLine(certificate.issuer),
     notBefore: new Date(certificate.validFrom),
     notAfter: new Date(certificate.validTo),
-    sans: certificate.subjectAltName,
+    sans: subjectAltNamesText(der),
     sha256: certificate.fingerprint256,
   };
 }

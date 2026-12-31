@@ -1,9 +1,12 @@
 import * as path from "path";
 import { KeystoreSummary } from "../models/parsedDocument";
 import { detectJavaKeystore, KeystorePasswordError, parseJavaKeystore } from "./javaKeystoreParser";
+import { decodePemText, isPemContent } from "./pemParser";
 import { inspectPkcs12Algorithms, Pkcs12PasswordError, readPkcs12Certificates } from "./pkcs12Parser";
 
-export const KEYSTORE_EXTENSIONS = [".p12", ".pfx", ".jks", ".jceks", ".keystore"];
+export const KEYSTORE_EXTENSIONS = [".p12", ".pfx", ".jks", ".jceks", ".keystore", ".truststore"];
+/** The JDK truststore has no extension. */
+const CACERTS = "cacerts";
 
 export interface KeystoreContents {
   pems: string[];
@@ -11,7 +14,14 @@ export interface KeystoreContents {
 }
 
 export function isKeystoreFile(filename: string): boolean {
-  return KEYSTORE_EXTENSIONS.includes(path.extname(filename).toLowerCase());
+  const name = path.basename(filename).toLowerCase();
+  // Not path.extname(): the default Java keystore is named just ".keystore".
+  return name === CACERTS || KEYSTORE_EXTENSIONS.some(extension => name.endsWith(extension));
+}
+
+/** A keystore by name, unless it holds PEM text: Kafka and others accept PEM truststores with these names. */
+export function isKeystoreContent(filename: string, raw: Uint8Array): boolean {
+  return isKeystoreFile(filename) && !isPemContent(decodePemText(raw));
 }
 
 export function isKeystorePasswordError(error: unknown): boolean {

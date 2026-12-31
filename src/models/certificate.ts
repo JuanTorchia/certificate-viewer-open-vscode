@@ -17,7 +17,7 @@ export interface CertificateValidity {
 }
 
 export interface SubjectAlternativeName {
-  type: "dns" | "ip" | "email" | "uri" | "otherName" | "unknown";
+  type: "dns" | "ip" | "email" | "uri" | "otherName" | "dirName" | "rid" | "unknown";
   value: string;
 }
 

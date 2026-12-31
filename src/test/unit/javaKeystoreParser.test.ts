@@ -5,7 +5,7 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import { detectJavaKeystore, KeystorePasswordError, parseJavaKeystore, privateKeyEntry, recoverJksPrivateKey, trustedCertificateEntry, writeJks } from "../../parsers/javaKeystoreParser";
-import { isKeystoreFile, isKeystorePasswordError, openKeystore } from "../../parsers/keystoreDocument";
+import { isKeystoreContent, isKeystoreFile, isKeystorePasswordError, openKeystore } from "../../parsers/keystoreDocument";
 import { parseCertificateFile } from "../../parsers/certParser";
 import { keyFixtures } from "../bundleKeyFixtures";
 import { buildJavaKeystore } from "../javaKeystoreFixtures";
@@ -133,7 +133,18 @@ suite("keystoreDocument", () => {
     assert.deepStrictEqual(doc.keystore, { type: "JCEKS", entries: [{ alias: "root", kind: "trusted-certificate", certificates: 1 }] });
     assert.deepStrictEqual(commonNames(doc.pems), ["CertView Key Test Root CA"]);
     assert.ok(isKeystoreFile("debug.keystore") && isKeystoreFile("a.JKS") && isKeystoreFile("b.pfx"));
-    assert.ok(!isKeystoreFile("a.pem"));
+    assert.ok(["/jdk/lib/security/cacerts", "client.truststore", "/home/user/.keystore", ".truststore"].every(isKeystoreFile));
+    assert.ok(!["a.pem", "cacerts.md", "keystore", "my-cacerts"].some(isKeystoreFile));
+  });
+
+  test("opens a cacerts written by keytool without a password, and leaves a PEM truststore to the PEM parser", () => {
+    const cacerts = fs.readFileSync(path.resolve(__dirname, "../fixtures/keystores/cacerts"));
+    assert.ok(isKeystoreContent("cacerts", cacerts));
+    const store = openKeystore(cacerts, "");
+    assert.strictEqual(store.keystore.type, "PKCS#12");
+    assert.strictEqual(store.pems.length, 2);
+    assert.strictEqual(store.keystore.notice, undefined);
+    assert.ok(!isKeystoreContent("kafka.truststore", Buffer.from(store.pems[0])));
   });
 
   test("opens stores without certificates and says so", () => {

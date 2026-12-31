@@ -34,6 +34,10 @@ All notable changes to CertView are documented here.
 - OCSP works with issuers that have an RSA key. The request identified the issuer with a wrong key hash, so every responder rejected it and the check depended on the CRL. Requests now use a SHA-1 certificate ID, which DigiCert, Amazon, GoDaddy, Microsoft and Sectigo require, and are repeated with SHA-256 when a responder rejects it.
 - A CRL signed with a different hash than its issuer's own certificate is verified correctly instead of being reported as badly signed.
 
+- Subject and issuer alternative names show every entry. A smart card UPN or other `otherName`, a directory name and a registered ID appeared as `[object Object]` or control characters with an RSA key, and with an EC key the `otherName` was missing without notice. They now read `UPN (1.3.6.1.4.1.311.20.2.3): user@corp.example`, `C=AR, O=Example, CN=Name` and `1.2.3.4`; a value CertView cannot decode is shown as DER. Name constraints and the hover of embedded certificates use the same text.
+- A certificate request with an EC key shows its alternative names and requested extensions. They were missing without notice.
+- The JDK `cacerts`, `.truststore` files and a file named just `.keystore` open as keystores, and the Certificates explorer and Certificate Radar include them. They failed with `DER data is neither a supported certificate nor key`.
+
 ### Changed
 
 - The rating prompt can appear after 3 distinct days of use and 7 days since the first use, instead of 5 and 14. It is still shown at most twice, never in the first session, and "Later", "Don't ask again" and `certview.ratingPrompt.enabled` work as before.

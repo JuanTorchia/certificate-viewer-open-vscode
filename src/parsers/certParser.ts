@@ -12,6 +12,7 @@ import { assertWithinInputLimit, MAX_CERTIFICATES } from "./limits";
 import { CT_LOG_NAMES } from "./ctLogs";
 import { addChainFindings, safeCA, validateCertificate } from "./certLinter";
 import { errorWithCause } from "./errors";
+import { binaryToIp, generalNameText, parseGeneralName, parseGeneralNames } from "./generalNames";
 import { formatName, NameAttribute, nameAttributes, subjectFromAttributes } from "./x509Names";
 
 const EXTENDED_KEY_USAGE_OID: Record<string, string> = {
@@ -394,7 +395,7 @@ function parseSinglePem(pem: string): CertificateInfo {
       notBefore: new Date(x509.validFrom),
       notAfter: new Date(x509.validTo),
     },
-    subjectAltNames: parseForgeAltNames(parsedExtensions, "2.5.29.17") ?? parseSubjectAltNames(x509.subjectAltName ?? ""),
+    subjectAltNames: altNames(parsedExtensions, "2.5.29.17") ?? parseSubjectAltNames(x509.subjectAltName ?? ""),
     keyUsage,
     extendedKeyUsage,
     extendedKeyUsageDetails,
@@ -439,6 +440,11 @@ function loadSpki(spki: Buffer): crypto.KeyObject | undefined {
   } catch {
     return undefined;
   }
+}
+
+/** The subject alternative names on one line, or undefined without the extension. */
+export function subjectAltNamesText(der: Uint8Array): string | undefined {
+  return extensionValue(parseAsn1Extensions(derToPem(der)), "2.5.29.17");
 }
 
 /** The certificate's public key, or an error when the runtime cannot load it; see loadNativeCertificate. */
@@ -655,52 +661,9 @@ function parseSubjectAltNames(altNameStr: string): SubjectAlternativeName[] {
   return results;
 }
 
-function parseForgeAltNames(extensions: ParsedExtension[], oid: string): SubjectAlternativeName[] | undefined {
-  const ext = extensions.find(e => e.id === oid) as Record<string, unknown> | undefined;
-  const altNames = ext?.altNames as Array<{ type?: number; value?: unknown; ip?: string }> | undefined;
-  if (!altNames) return undefined;
-  const results: SubjectAlternativeName[] = altNames.map(name => {
-    switch (name.type) {
-      case 1: return { type: "email", value: String(name.value ?? "") };
-      case 2: return { type: "dns", value: String(name.value ?? "") };
-      case 6: return { type: "uri", value: String(name.value ?? "") };
-      case 7: return { type: "ip", value: name.ip ?? binaryToIp(String(name.value ?? "")) };
-      case 0: return { type: "otherName", value: formatOtherName(name.value) };
-      default: return { type: "unknown", value: formatGeneralName(name) };
-    }
-  });
-  return results.filter(name => name.value);
-}
-
-function formatGeneralName(name: { type?: number; value?: unknown; ip?: string }): string {
-  switch (name.type) {
-    case 1: return `email:${String(name.value ?? "")}`;
-    case 2: return `DNS:${String(name.value ?? "")}`;
-    case 6: return `URI:${String(name.value ?? "")}`;
-    case 7: return `IP:${name.ip ?? binaryToIp(String(name.value ?? ""))}`;
-    case 0: return `otherName:${formatOtherName(name.value)}`;
-    default: return `type ${name.type ?? "unknown"}:${String(name.value ?? "")}`;
-  }
-}
-
-function formatOtherName(value: unknown): string {
-  if (!Array.isArray(value) || value.length < 2) return String(value ?? "");
-  const oidNode = value[0] as forge.asn1.Asn1;
-  const valueNode = value[1] as forge.asn1.Asn1;
-  const oid = typeof oidNode.value === "string" ? forge.asn1.derToOid(oidNode.value) : "unknown";
-  const inner = Array.isArray(valueNode.value) ? valueNode.value[0] as forge.asn1.Asn1 : undefined;
-  return `${oid}:${inner ? asn1ScalarValue(inner) : ""}`;
-}
-
-function binaryToIp(value: string): string {
-  const bytes = Buffer.from(value, "binary");
-  if (bytes.length === 4) return Array.from(bytes).join(".");
-  if (bytes.length === 16) {
-    const groups: string[] = [];
-    for (let i = 0; i < bytes.length; i += 2) groups.push(bytes.readUInt16BE(i).toString(16));
-    return groups.join(":").replace(/(^|:)0(:0)+(:|$)/, "::");
-  }
-  return bytes.toString("hex").toUpperCase();
+function altNames(extensions: ParsedExtension[], oid: string): SubjectAlternativeName[] | undefined {
+  const ext = extensions.find(e => e.id === oid);
+  return typeof ext?.value === "string" ? parseGeneralNames(ext.value) : undefined;
 }
 
 function getPublicKeyInfo(key: crypto.KeyObject): { algorithm: string; display: string; keySize?: number; curve?: string; exponent?: string } {
@@ -810,8 +773,7 @@ function describeExtension(ext: forge.pki.Certificate["extensions"][number]): st
     }).join(", ");
   }
   if (oid === "2.5.29.17" || oid === "2.5.29.18") {
-    const altNames = anyExt.altNames as Array<{ type?: number; value?: string; ip?: string }> | undefined;
-    return altNames?.map(formatGeneralName).join(", ") ?? "";
+    return parseGeneralNames(ext.value)?.map(generalNameText).join(", ") ?? hex(ext.value);
   }
   if (oid === "2.5.29.14") {
     return typeof anyExt.subjectKeyIdentifier === "string" ? anyExt.subjectKeyIdentifier.toUpperCase() : describeKeyIdentifier(ext.value);
@@ -1018,13 +980,8 @@ function describeDerValue(value: string): string {
 }
 
 function formatGeneralNameNode(node: forge.asn1.Asn1): string {
-  if (node.tagClass === forge.asn1.Class.CONTEXT_SPECIFIC) {
-    if (node.type === 1) return `email:${String(node.value)}`;
-    if (node.type === 2) return `DNS:${String(node.value)}`;
-    if (node.type === 6) return `URI:${String(node.value)}`;
-    if (node.type === 7 && typeof node.value === "string") return `IP:${formatIpConstraint(node.value)}`;
-  }
-  return asn1ScalarValue(node) || `tag ${node.type}`;
+  if (node.tagClass === forge.asn1.Class.CONTEXT_SPECIFIC && node.type === 7 && typeof node.value === "string") return `IP:${formatIpConstraint(node.value)}`;
+  return generalNameText(parseGeneralName(node));
 }
 
 function formatIpConstraint(value: string): string {
@@ -1099,7 +1056,6 @@ function enrichParsedExtension(ext: ParsedExtension): void {
   if (ext.id === "2.5.29.19") enrichBasicConstraints(ext, inner);
   if (ext.id === "2.5.29.15") enrichKeyUsage(ext, inner);
   if (ext.id === "2.5.29.37") enrichExtendedKeyUsage(ext, inner);
-  if (ext.id === "2.5.29.17" || ext.id === "2.5.29.18") enrichAltNames(ext, inner);
 }
 
 function enrichBasicConstraints(ext: ParsedExtension, inner: forge.asn1.Asn1): void {
@@ -1133,16 +1089,6 @@ function enrichExtendedKeyUsage(ext: ParsedExtension, inner: forge.asn1.Asn1): v
       ext[forge.asn1.derToOid(node.value)] = true;
     }
   }
-}
-
-function enrichAltNames(ext: ParsedExtension, inner: forge.asn1.Asn1): void {
-  ext.name = ext.id === "2.5.29.17" ? "subjectAltName" : "issuerAltName";
-  if (!Array.isArray(inner.value)) return;
-  ext.altNames = (inner.value as forge.asn1.Asn1[]).map(node => {
-    const value = typeof node.value === "string" ? node.value : undefined;
-    if (node.type === 7 && value) return { type: node.type, value, ip: binaryToIp(value) };
-    return { type: node.type, value };
-  });
 }
 
 function parseKeyUsage(extensions: ParsedExtension[]): string[] | undefined {

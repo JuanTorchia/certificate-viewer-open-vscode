@@ -3,7 +3,7 @@ import * as vscode from "vscode";
 import { ParsedDocument } from "../models/parsedDocument";
 import { CertificateInfo } from "../models/certificate";
 import { checkChainRevocation, RevocationResult } from "../revocation/revocationChecker";
-import { isKeystoreFile } from "../parsers/keystoreDocument";
+import { isKeystoreContent, isKeystoreFile } from "../parsers/keystoreDocument";
 import { LintWorkerClient } from "../parsers/lintWorkerClient";
 import { keystoreVaultKey } from "../utils/keystoreUnlock";
 import { openKeystoreFile } from "./keystoreOpener";
@@ -174,7 +174,8 @@ export class CertEditorProvider implements vscode.CustomReadonlyEditorProvider {
       };
     }
     if (isKeystoreFile(uri.fsPath)) {
-      return openKeystoreFile(this.context, this.lintWorker, uri, await vscode.workspace.fs.readFile(uri));
+      const raw = await vscode.workspace.fs.readFile(uri);
+      if (isKeystoreContent(uri.fsPath, raw)) return openKeystoreFile(this.context, this.lintWorker, uri, raw);
     }
 
     if (this.parsedDocumentCache) {
