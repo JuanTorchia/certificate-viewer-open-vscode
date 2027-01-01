@@ -24,17 +24,17 @@ importers:
   .:
     dependencies:
       '@peculiar/asn1-ocsp':
-        specifier: 3.1.1
-        version: 3.1.1(@peculiar/asn1-schema@3.1.1(asn1js@4.1.0))(asn1js@4.1.0)
+        specifier: 3.3.0
+        version: 3.3.0(@peculiar/asn1-schema@3.3.0(asn1js@4.1.0))(asn1js@4.1.0)
       '@peculiar/asn1-schema':
-        specifier: 3.1.1
-        version: 3.1.1(asn1js@4.1.0)
+        specifier: 3.3.0
+        version: 3.3.0(asn1js@4.1.0)
       '@peculiar/asn1-x509':
-        specifier: 3.1.1
-        version: 3.1.1(@peculiar/asn1-schema@3.1.1(asn1js@4.1.0))(asn1js@4.1.0)
+        specifier: 3.3.0
+        version: 3.3.0(@peculiar/asn1-schema@3.3.0(asn1js@4.1.0))(asn1js@4.1.0)
       '@peculiar/x509':
         specifier: 3.1.0
-        version: 3.1.0(@peculiar/asn1-schema@3.1.1(asn1js@4.1.0))(asn1js@4.1.0)
+        version: 3.1.0(@peculiar/asn1-schema@3.3.0(asn1js@4.1.0))(asn1js@4.1.0)
       node-forge:
         specifier: ^1.5.0
         version: 1.5.0
@@ -468,11 +468,11 @@ packages:
     peerDependencies:
       '@peculiar/asn1-schema': ^3.1.0
 
-  '@peculiar/asn1-ocsp@3.1.1':
-    resolution: {integrity: sha512-P+GkFC65RXmWRfPezRMS5zIPxzqCX7KN9oeO9G7ftzI8DL7HElcB599Dqkt7MPOTWQphJYShhmBerPyP1iGuhg==}
+  '@peculiar/asn1-ocsp@3.3.0':
+    resolution: {integrity: sha512-VNcYHXzP5UIyjFvf+dwEy+RgGhVgX7qynaw1KHU/HApZ2w21iYcxnlohQT/+2QlZqN619HPgjM7/TvcNEXNBGg==}
     engines: {node: ^20.19.0 || >=22.12.0}
     peerDependencies:
-      '@peculiar/asn1-schema': ^3.1.1
+      '@peculiar/asn1-schema': ^3.3.0
 
   '@peculiar/asn1-pfx@3.1.0':
     resolution: {integrity: sha512-xQyIj/lxReXbRMS8mrXxyRxPM0/HLCj5kfun7U34IanRYNd1CzmupAx9lbx6Dxm0Z9nVfxW4ZJInDdv/GiG3SA==}
@@ -498,8 +498,8 @@ packages:
     peerDependencies:
       '@peculiar/asn1-schema': ^3.1.0
 
-  '@peculiar/asn1-schema@3.1.1':
-    resolution: {integrity: sha512-VNGkl1UooawbnXXjz73CdQ0r33IjPibjEGMzBaY21iHx9k7QDqg8tsRFUs05iyKDtrlll+/wYlr3e54Iqs1dNA==}
+  '@peculiar/asn1-schema@3.3.0':
+    resolution: {integrity: sha512-xp/NKz0yNo1IDR/SQZkitMO5AuZOCdxrB7jkN1kNgc4rknt8WjgZ3cBHms9Nit7NmR6MKLbrcsmaCDEV77jCcQ==}
     engines: {node: ^20.19.0 || >=22.12.0}
     peerDependencies:
       asn1js: ^4.0.0
@@ -516,11 +516,11 @@ packages:
     peerDependencies:
       '@peculiar/asn1-schema': ^3.1.0
 
-  '@peculiar/asn1-x509@3.1.1':
-    resolution: {integrity: sha512-aYlvNB0598KpFqMmlW/KfAMf7dk5kDvNMoJ3WUkX7xN62v5Zb95r3fduckNqOrtcNqdhir5fbdSYuTt0Q2DuaQ==}
+  '@peculiar/asn1-x509@3.3.0':
+    resolution: {integrity: sha512-rROwujPXAOQRjgFHjYgr/0roiT/gxw3OmvpKNO3tW0hyfv1AMsP4yvSmvDkZ1LDYPhdpA0rbXGrbG4PM9dZCMw==}
     engines: {node: ^20.19.0 || >=22.12.0}
     peerDependencies:
-      '@peculiar/asn1-schema': ^3.1.1
+      '@peculiar/asn1-schema': ^3.3.0
       asn1js: ^4.0.0
 
   '@peculiar/utils@4.1.1':
@@ -1883,117 +1883,117 @@ snapshots:
       '@napi-rs/keyring-win32-ia32-msvc': 1.3.0
       '@napi-rs/keyring-win32-x64-msvc': 1.3.0
 
-  '@peculiar/asn1-asym-key@3.1.0(@peculiar/asn1-schema@3.1.1(asn1js@4.1.0))(asn1js@4.1.0)':
+  '@peculiar/asn1-asym-key@3.1.0(@peculiar/asn1-schema@3.3.0(asn1js@4.1.0))(asn1js@4.1.0)':
     dependencies:
-      '@peculiar/asn1-pkcs8': 3.1.0(@peculiar/asn1-schema@3.1.1(asn1js@4.1.0))(asn1js@4.1.0)
-      '@peculiar/asn1-schema': 3.1.1(asn1js@4.1.0)
-      '@peculiar/asn1-x509': 3.1.1(@peculiar/asn1-schema@3.1.1(asn1js@4.1.0))(asn1js@4.1.0)
+      '@peculiar/asn1-pkcs8': 3.1.0(@peculiar/asn1-schema@3.3.0(asn1js@4.1.0))(asn1js@4.1.0)
+      '@peculiar/asn1-schema': 3.3.0(asn1js@4.1.0)
+      '@peculiar/asn1-x509': 3.3.0(@peculiar/asn1-schema@3.3.0(asn1js@4.1.0))(asn1js@4.1.0)
     transitivePeerDependencies:
       - asn1js
 
-  '@peculiar/asn1-cms@3.1.0(@peculiar/asn1-schema@3.1.1(asn1js@4.1.0))(asn1js@4.1.0)':
+  '@peculiar/asn1-cms@3.1.0(@peculiar/asn1-schema@3.3.0(asn1js@4.1.0))(asn1js@4.1.0)':
     dependencies:
-      '@peculiar/asn1-schema': 3.1.1(asn1js@4.1.0)
-      '@peculiar/asn1-x509': 3.1.1(@peculiar/asn1-schema@3.1.1(asn1js@4.1.0))(asn1js@4.1.0)
-      '@peculiar/asn1-x509-attr': 3.1.0(@peculiar/asn1-schema@3.1.1(asn1js@4.1.0))(asn1js@4.1.0)
+      '@peculiar/asn1-schema': 3.3.0(asn1js@4.1.0)
+      '@peculiar/asn1-x509': 3.3.0(@peculiar/asn1-schema@3.3.0(asn1js@4.1.0))(asn1js@4.1.0)
+      '@peculiar/asn1-x509-attr': 3.1.0(@peculiar/asn1-schema@3.3.0(asn1js@4.1.0))(asn1js@4.1.0)
     transitivePeerDependencies:
       - asn1js
 
-  '@peculiar/asn1-csr@3.1.0(@peculiar/asn1-schema@3.1.1(asn1js@4.1.0))(asn1js@4.1.0)':
+  '@peculiar/asn1-csr@3.1.0(@peculiar/asn1-schema@3.3.0(asn1js@4.1.0))(asn1js@4.1.0)':
     dependencies:
-      '@peculiar/asn1-schema': 3.1.1(asn1js@4.1.0)
-      '@peculiar/asn1-x509': 3.1.1(@peculiar/asn1-schema@3.1.1(asn1js@4.1.0))(asn1js@4.1.0)
+      '@peculiar/asn1-schema': 3.3.0(asn1js@4.1.0)
+      '@peculiar/asn1-x509': 3.3.0(@peculiar/asn1-schema@3.3.0(asn1js@4.1.0))(asn1js@4.1.0)
     transitivePeerDependencies:
       - asn1js
 
-  '@peculiar/asn1-ecc@3.1.0(@peculiar/asn1-schema@3.1.1(asn1js@4.1.0))(asn1js@4.1.0)':
+  '@peculiar/asn1-ecc@3.1.0(@peculiar/asn1-schema@3.3.0(asn1js@4.1.0))(asn1js@4.1.0)':
     dependencies:
-      '@peculiar/asn1-schema': 3.1.1(asn1js@4.1.0)
-      '@peculiar/asn1-x509': 3.1.1(@peculiar/asn1-schema@3.1.1(asn1js@4.1.0))(asn1js@4.1.0)
+      '@peculiar/asn1-schema': 3.3.0(asn1js@4.1.0)
+      '@peculiar/asn1-x509': 3.3.0(@peculiar/asn1-schema@3.3.0(asn1js@4.1.0))(asn1js@4.1.0)
     transitivePeerDependencies:
       - asn1js
 
-  '@peculiar/asn1-ocsp@3.1.1(@peculiar/asn1-schema@3.1.1(asn1js@4.1.0))(asn1js@4.1.0)':
+  '@peculiar/asn1-ocsp@3.3.0(@peculiar/asn1-schema@3.3.0(asn1js@4.1.0))(asn1js@4.1.0)':
     dependencies:
-      '@peculiar/asn1-schema': 3.1.1(asn1js@4.1.0)
-      '@peculiar/asn1-x509': 3.1.1(@peculiar/asn1-schema@3.1.1(asn1js@4.1.0))(asn1js@4.1.0)
+      '@peculiar/asn1-schema': 3.3.0(asn1js@4.1.0)
+      '@peculiar/asn1-x509': 3.3.0(@peculiar/asn1-schema@3.3.0(asn1js@4.1.0))(asn1js@4.1.0)
     transitivePeerDependencies:
       - asn1js
 
-  '@peculiar/asn1-pfx@3.1.0(@peculiar/asn1-schema@3.1.1(asn1js@4.1.0))(asn1js@4.1.0)':
+  '@peculiar/asn1-pfx@3.1.0(@peculiar/asn1-schema@3.3.0(asn1js@4.1.0))(asn1js@4.1.0)':
     dependencies:
-      '@peculiar/asn1-cms': 3.1.0(@peculiar/asn1-schema@3.1.1(asn1js@4.1.0))(asn1js@4.1.0)
-      '@peculiar/asn1-pkcs8': 3.1.0(@peculiar/asn1-schema@3.1.1(asn1js@4.1.0))(asn1js@4.1.0)
-      '@peculiar/asn1-rsa': 3.1.0(@peculiar/asn1-schema@3.1.1(asn1js@4.1.0))(asn1js@4.1.0)
-      '@peculiar/asn1-schema': 3.1.1(asn1js@4.1.0)
+      '@peculiar/asn1-cms': 3.1.0(@peculiar/asn1-schema@3.3.0(asn1js@4.1.0))(asn1js@4.1.0)
+      '@peculiar/asn1-pkcs8': 3.1.0(@peculiar/asn1-schema@3.3.0(asn1js@4.1.0))(asn1js@4.1.0)
+      '@peculiar/asn1-rsa': 3.1.0(@peculiar/asn1-schema@3.3.0(asn1js@4.1.0))(asn1js@4.1.0)
+      '@peculiar/asn1-schema': 3.3.0(asn1js@4.1.0)
     transitivePeerDependencies:
       - asn1js
 
-  '@peculiar/asn1-pkcs8@3.1.0(@peculiar/asn1-schema@3.1.1(asn1js@4.1.0))(asn1js@4.1.0)':
+  '@peculiar/asn1-pkcs8@3.1.0(@peculiar/asn1-schema@3.3.0(asn1js@4.1.0))(asn1js@4.1.0)':
     dependencies:
-      '@peculiar/asn1-schema': 3.1.1(asn1js@4.1.0)
-      '@peculiar/asn1-x509': 3.1.1(@peculiar/asn1-schema@3.1.1(asn1js@4.1.0))(asn1js@4.1.0)
+      '@peculiar/asn1-schema': 3.3.0(asn1js@4.1.0)
+      '@peculiar/asn1-x509': 3.3.0(@peculiar/asn1-schema@3.3.0(asn1js@4.1.0))(asn1js@4.1.0)
     transitivePeerDependencies:
       - asn1js
 
-  '@peculiar/asn1-pkcs9@3.1.0(@peculiar/asn1-schema@3.1.1(asn1js@4.1.0))(asn1js@4.1.0)':
+  '@peculiar/asn1-pkcs9@3.1.0(@peculiar/asn1-schema@3.3.0(asn1js@4.1.0))(asn1js@4.1.0)':
     dependencies:
-      '@peculiar/asn1-cms': 3.1.0(@peculiar/asn1-schema@3.1.1(asn1js@4.1.0))(asn1js@4.1.0)
-      '@peculiar/asn1-pfx': 3.1.0(@peculiar/asn1-schema@3.1.1(asn1js@4.1.0))(asn1js@4.1.0)
-      '@peculiar/asn1-pkcs8': 3.1.0(@peculiar/asn1-schema@3.1.1(asn1js@4.1.0))(asn1js@4.1.0)
-      '@peculiar/asn1-schema': 3.1.1(asn1js@4.1.0)
-      '@peculiar/asn1-x509': 3.1.1(@peculiar/asn1-schema@3.1.1(asn1js@4.1.0))(asn1js@4.1.0)
-      '@peculiar/asn1-x509-attr': 3.1.0(@peculiar/asn1-schema@3.1.1(asn1js@4.1.0))(asn1js@4.1.0)
+      '@peculiar/asn1-cms': 3.1.0(@peculiar/asn1-schema@3.3.0(asn1js@4.1.0))(asn1js@4.1.0)
+      '@peculiar/asn1-pfx': 3.1.0(@peculiar/asn1-schema@3.3.0(asn1js@4.1.0))(asn1js@4.1.0)
+      '@peculiar/asn1-pkcs8': 3.1.0(@peculiar/asn1-schema@3.3.0(asn1js@4.1.0))(asn1js@4.1.0)
+      '@peculiar/asn1-schema': 3.3.0(asn1js@4.1.0)
+      '@peculiar/asn1-x509': 3.3.0(@peculiar/asn1-schema@3.3.0(asn1js@4.1.0))(asn1js@4.1.0)
+      '@peculiar/asn1-x509-attr': 3.1.0(@peculiar/asn1-schema@3.3.0(asn1js@4.1.0))(asn1js@4.1.0)
     transitivePeerDependencies:
       - asn1js
 
-  '@peculiar/asn1-rsa@3.1.0(@peculiar/asn1-schema@3.1.1(asn1js@4.1.0))(asn1js@4.1.0)':
+  '@peculiar/asn1-rsa@3.1.0(@peculiar/asn1-schema@3.3.0(asn1js@4.1.0))(asn1js@4.1.0)':
     dependencies:
-      '@peculiar/asn1-schema': 3.1.1(asn1js@4.1.0)
-      '@peculiar/asn1-x509': 3.1.1(@peculiar/asn1-schema@3.1.1(asn1js@4.1.0))(asn1js@4.1.0)
+      '@peculiar/asn1-schema': 3.3.0(asn1js@4.1.0)
+      '@peculiar/asn1-x509': 3.3.0(@peculiar/asn1-schema@3.3.0(asn1js@4.1.0))(asn1js@4.1.0)
     transitivePeerDependencies:
       - asn1js
 
-  '@peculiar/asn1-schema@3.1.1(asn1js@4.1.0)':
+  '@peculiar/asn1-schema@3.3.0(asn1js@4.1.0)':
     dependencies:
-      '@peculiar/utils': 4.1.1
+      '@peculiar/utils': 4.2.0
       asn1js: 4.1.0
 
-  '@peculiar/asn1-x509-attr@3.1.0(@peculiar/asn1-schema@3.1.1(asn1js@4.1.0))(asn1js@4.1.0)':
+  '@peculiar/asn1-x509-attr@3.1.0(@peculiar/asn1-schema@3.3.0(asn1js@4.1.0))(asn1js@4.1.0)':
     dependencies:
-      '@peculiar/asn1-schema': 3.1.1(asn1js@4.1.0)
-      '@peculiar/asn1-x509': 3.1.1(@peculiar/asn1-schema@3.1.1(asn1js@4.1.0))(asn1js@4.1.0)
+      '@peculiar/asn1-schema': 3.3.0(asn1js@4.1.0)
+      '@peculiar/asn1-x509': 3.3.0(@peculiar/asn1-schema@3.3.0(asn1js@4.1.0))(asn1js@4.1.0)
     transitivePeerDependencies:
       - asn1js
 
-  '@peculiar/asn1-x509-post-quantum@3.1.0(@peculiar/asn1-schema@3.1.1(asn1js@4.1.0))(asn1js@4.1.0)':
+  '@peculiar/asn1-x509-post-quantum@3.1.0(@peculiar/asn1-schema@3.3.0(asn1js@4.1.0))(asn1js@4.1.0)':
     dependencies:
-      '@peculiar/asn1-asym-key': 3.1.0(@peculiar/asn1-schema@3.1.1(asn1js@4.1.0))(asn1js@4.1.0)
-      '@peculiar/asn1-schema': 3.1.1(asn1js@4.1.0)
-      '@peculiar/asn1-x509': 3.1.1(@peculiar/asn1-schema@3.1.1(asn1js@4.1.0))(asn1js@4.1.0)
+      '@peculiar/asn1-asym-key': 3.1.0(@peculiar/asn1-schema@3.3.0(asn1js@4.1.0))(asn1js@4.1.0)
+      '@peculiar/asn1-schema': 3.3.0(asn1js@4.1.0)
+      '@peculiar/asn1-x509': 3.3.0(@peculiar/asn1-schema@3.3.0(asn1js@4.1.0))(asn1js@4.1.0)
     transitivePeerDependencies:
       - asn1js
 
-  '@peculiar/asn1-x509@3.1.1(@peculiar/asn1-schema@3.1.1(asn1js@4.1.0))(asn1js@4.1.0)':
+  '@peculiar/asn1-x509@3.3.0(@peculiar/asn1-schema@3.3.0(asn1js@4.1.0))(asn1js@4.1.0)':
     dependencies:
-      '@peculiar/asn1-schema': 3.1.1(asn1js@4.1.0)
-      '@peculiar/utils': 4.1.1
+      '@peculiar/asn1-schema': 3.3.0(asn1js@4.1.0)
+      '@peculiar/utils': 4.2.0
       asn1js: 4.1.0
 
   '@peculiar/utils@4.1.1': {}
 
   '@peculiar/utils@4.2.0': {}
 
-  '@peculiar/x509@3.1.0(@peculiar/asn1-schema@3.1.1(asn1js@4.1.0))(asn1js@4.1.0)':
+  '@peculiar/x509@3.1.0(@peculiar/asn1-schema@3.3.0(asn1js@4.1.0))(asn1js@4.1.0)':
     dependencies:
-      '@peculiar/asn1-cms': 3.1.0(@peculiar/asn1-schema@3.1.1(asn1js@4.1.0))(asn1js@4.1.0)
-      '@peculiar/asn1-csr': 3.1.0(@peculiar/asn1-schema@3.1.1(asn1js@4.1.0))(asn1js@4.1.0)
-      '@peculiar/asn1-ecc': 3.1.0(@peculiar/asn1-schema@3.1.1(asn1js@4.1.0))(asn1js@4.1.0)
-      '@peculiar/asn1-pkcs9': 3.1.0(@peculiar/asn1-schema@3.1.1(asn1js@4.1.0))(asn1js@4.1.0)
-      '@peculiar/asn1-rsa': 3.1.0(@peculiar/asn1-schema@3.1.1(asn1js@4.1.0))(asn1js@4.1.0)
-      '@peculiar/asn1-schema': 3.1.1(asn1js@4.1.0)
-      '@peculiar/asn1-x509': 3.1.1(@peculiar/asn1-schema@3.1.1(asn1js@4.1.0))(asn1js@4.1.0)
-      '@peculiar/asn1-x509-post-quantum': 3.1.0(@peculiar/asn1-schema@3.1.1(asn1js@4.1.0))(asn1js@4.1.0)
+      '@peculiar/asn1-cms': 3.1.0(@peculiar/asn1-schema@3.3.0(asn1js@4.1.0))(asn1js@4.1.0)
+      '@peculiar/asn1-csr': 3.1.0(@peculiar/asn1-schema@3.3.0(asn1js@4.1.0))(asn1js@4.1.0)
+      '@peculiar/asn1-ecc': 3.1.0(@peculiar/asn1-schema@3.3.0(asn1js@4.1.0))(asn1js@4.1.0)
+      '@peculiar/asn1-pkcs9': 3.1.0(@peculiar/asn1-schema@3.3.0(asn1js@4.1.0))(asn1js@4.1.0)
+      '@peculiar/asn1-rsa': 3.1.0(@peculiar/asn1-schema@3.3.0(asn1js@4.1.0))(asn1js@4.1.0)
+      '@peculiar/asn1-schema': 3.3.0(asn1js@4.1.0)
+      '@peculiar/asn1-x509': 3.3.0(@peculiar/asn1-schema@3.3.0(asn1js@4.1.0))(asn1js@4.1.0)
+      '@peculiar/asn1-x509-post-quantum': 3.1.0(@peculiar/asn1-schema@3.3.0(asn1js@4.1.0))(asn1js@4.1.0)
       '@peculiar/utils': 4.1.1
       tsyringe: 4.10.0
     transitivePeerDependencies:
