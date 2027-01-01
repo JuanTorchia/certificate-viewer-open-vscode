@@ -3,7 +3,8 @@ import * as forge from "node-forge";
 import { CertificateSubject } from "../models/certificate";
 import { splitPemBlocks, base64ToDer } from "./pemParser";
 import { signatureAlgorithmName } from "./certParser";
-import { subjectFromAttributes } from "./x509Names";
+import { generalNameText, parseGeneralNames } from "./generalNames";
+import { nameAttributes, subjectFromAttributes } from "./x509Names";
 
 export interface CsrInfo {
   pem: string;
@@ -71,8 +72,8 @@ function parseSingleCsr(pem: string, base64: string): CsrInfo {
   const der = base64ToDer(base64);
   const forgeCsr = tryParseForgeCsr(pem);
   const keyInfo = extractForgePublicKey(forgeCsr) ?? extractCsrPublicKey(der);
-  const subject = extractForgeSubject(forgeCsr) ?? extractCsrSubject(der);
-  const requestedExtensions = extractRequestedExtensions(forgeCsr);
+  const subject = extractCsrSubject(der);
+  const requestedExtensions = requestedExtensionsOf(der);
 
   return {
     pem,
@@ -85,8 +86,8 @@ function parseSingleCsr(pem: string, base64: string): CsrInfo {
     publicKeyPem: keyInfo.publicKeyPem,
     spkiFingerprints: keyInfo.spkiFingerprints,
     fingerprints: { sha1: fingerprint(Buffer.from(der), "sha1"), sha256: fingerprint(Buffer.from(der), "sha256") },
-    subjectAltNames: extractCsrSANs(forgeCsr),
-    requestedExtensions,
+    subjectAltNames: requestedExtensions.filter(ext => ext.oid === "2.5.29.17").flatMap(ext => parseGeneralNames(ext.value) ?? []).map(generalNameText),
+    requestedExtensions: requestedExtensions.map(ext => forge.pki.oids[ext.oid] ?? ext.oid),
     signatureAlgorithm: detectCsrSignatureAlgorithm(der),
   };
 }
@@ -100,24 +101,19 @@ function extractForgePublicKey(csr: forge.pki.CertificateSigningRequest | undefi
   }
 }
 
-function extractForgeSubject(csr: forge.pki.CertificateSigningRequest | undefined): CertificateSubject | undefined {
-  if (!csr?.subject.attributes.length) return undefined;
-  return subjectFromAttributes(csr.subject.attributes);
-}
-
 function tryParseForgeCsr(pem: string): forge.pki.CertificateSigningRequest | undefined {
   try { return forge.pki.certificationRequestFromPem(pem); } catch { return undefined; }
 }
 
 /** Top-level PKCS#10 parts: CertificationRequestInfo subject and SPKI, and the outer signature AlgorithmIdentifier. */
-function csrParts(der: Uint8Array): { subject?: Uint8Array; spki?: Uint8Array; signatureOid?: string } {
+function csrParts(der: Uint8Array): { subject?: forge.asn1.Asn1; spki?: Uint8Array; signatureOid?: string } {
   try {
     const root = forge.asn1.fromDer(Buffer.from(der).toString("binary"));
     const [info, algorithm] = root.value as forge.asn1.Asn1[];
     const [, subject, spki] = info.value as forge.asn1.Asn1[];
     const oidNode = (algorithm.value as forge.asn1.Asn1[])[0];
     const bytes = (node: forge.asn1.Asn1): Buffer => Buffer.from(forge.asn1.toDer(node).getBytes(), "binary");
-    return { subject: bytes(subject), spki: bytes(spki), signatureOid: forge.asn1.derToOid(oidNode.value as string) };
+    return { subject, spki: bytes(spki), signatureOid: forge.asn1.derToOid(oidNode.value as string) };
   } catch {
     return {};
   }
@@ -125,7 +121,11 @@ function csrParts(der: Uint8Array): { subject?: Uint8Array; spki?: Uint8Array; s
 
 function extractCsrSubject(der: Uint8Array): CertificateSubject {
   const subject = csrParts(der).subject;
-  return subject ? parseRdn(subject) : {};
+  try {
+    return subject ? subjectFromAttributes(nameAttributes(subject)) : {};
+  } catch {
+    return {};
+  }
 }
 
 function extractCsrPublicKey(der: Uint8Array): { algorithm: string; display: string; keySize?: number; curve?: string; exponent?: string; publicKeyPem?: string; spkiFingerprints?: { sha1: string; sha256: string } } {
@@ -179,27 +179,25 @@ function shortCurveName(curve: string): string {
   return match ? match[0] : curve.split("/")[0].trim();
 }
 
-function extractCsrSANs(csr: forge.pki.CertificateSigningRequest | undefined): string[] {
-  return csrExtensions(csr)
-    .filter(ext => ext.name === "subjectAltName" || ext.id === "2.5.29.17")
-    .flatMap(ext => ((ext as Record<string, unknown>).altNames as Array<{ type?: number; value?: unknown; ip?: string }> | undefined) ?? [])
-    .map(name => {
-      if (name.type === 2) return `DNS:${String(name.value ?? "")}`;
-      if (name.type === 1) return `email:${String(name.value ?? "")}`;
-      if (name.type === 6) return `URI:${String(name.value ?? "")}`;
-      if (name.type === 7) return `IP:${name.ip ?? String(name.value ?? "")}`;
-      return `type ${name.type ?? "unknown"}:${String(name.value ?? "")}`;
-    })
-    .filter(value => !value.endsWith(":"));
+/** Extensions requested by the CSR, read from the DER because forge only parses requests with RSA keys. */
+function requestedExtensionsOf(der: Uint8Array): Array<{ oid: string; value: string }> {
+  try {
+    const root = forge.asn1.fromDer(Buffer.from(der).toString("binary"));
+    const attributes = children(children(root)[0]).find(node => node.tagClass === forge.asn1.Class.CONTEXT_SPECIFIC && node.type === 0);
+    return children(attributes)
+      .filter(attribute => forge.asn1.derToOid(children(attribute)[0].value as string) === forge.pki.oids.extensionRequest)
+      .flatMap(attribute => children(children(attribute)[1]).flatMap(children))
+      .map(extension => {
+        const parts = children(extension);
+        return { oid: forge.asn1.derToOid(parts[0].value as string), value: parts[parts.length - 1].value as string };
+      });
+  } catch {
+    return [];
+  }
 }
 
-function extractRequestedExtensions(csr: forge.pki.CertificateSigningRequest | undefined): string[] {
-  return csrExtensions(csr).map(ext => String(ext.name ?? ext.id ?? "unknown"));
-}
-
-function csrExtensions(csr: forge.pki.CertificateSigningRequest | undefined): Array<Record<string, unknown>> {
-  const attr = csr?.getAttribute({ name: "extensionRequest" }) as { extensions?: Array<Record<string, unknown>> } | null;
-  return attr?.extensions ?? [];
+function children(node: forge.asn1.Asn1 | undefined): forge.asn1.Asn1[] {
+  return Array.isArray(node?.value) ? node.value as forge.asn1.Asn1[] : [];
 }
 
 function friendlyCurveName(curve: string): string {
@@ -226,105 +224,3 @@ const LEGACY_CSR_SIGNATURE_NAMES: Record<string, string> = {
   "1.2.840.10045.4.3.2": "SHA256withECDSA",
   "1.2.840.10045.4.3.3": "SHA384withECDSA",
 };
-
-// OID string → RDN attribute name
-const RDN_ATTR: Record<string, string> = {
-  "2.5.4.3":              "CN",
-  "2.5.4.10":             "O",
-  "2.5.4.11":             "OU",
-  "2.5.4.6":              "C",
-  "2.5.4.8":              "ST",
-  "2.5.4.7":              "L",
-  "1.2.840.113549.1.9.1": "EMAIL",
-};
-
-/**
- * Walks an RDNSequence TLV (tag 0x30 included) and extracts subject attributes.
- * Structure: SEQUENCE → SET[] → SEQUENCE(AttributeTypeAndValue) → OID + value
- */
-function parseRdn(subjectBytes: Uint8Array): CertificateSubject {
-  const result: CertificateSubject = {};
-  try {
-    const seq = readCsrTlv(subjectBytes, 0);
-    if (seq.tag !== 0x30) return result;
-
-    let pos = seq.contentStart;
-    while (pos < seq.nextOffset) {
-      const set = readCsrTlv(subjectBytes, pos);
-      pos = set.nextOffset;
-      if (set.tag !== 0x31) continue;
-
-      let setPos = set.contentStart;
-      while (setPos < set.nextOffset) {
-        const atv = readCsrTlv(subjectBytes, setPos);
-        setPos = atv.nextOffset;
-        if (atv.tag !== 0x30) continue;
-
-        const oidTlv = readCsrTlv(subjectBytes, atv.contentStart);
-        if (oidTlv.tag !== 0x06) continue;
-        const oidStr = decodeCsrOid(subjectBytes.slice(oidTlv.contentStart, oidTlv.contentStart + oidTlv.contentLength));
-
-        const valueTlv = readCsrTlv(subjectBytes, oidTlv.nextOffset);
-        // UTF8String(0x0c), PrintableString(0x13), IA5String(0x16), TeletexString(0x14), BMPString(0x1e)
-        const value = Buffer.from(subjectBytes.slice(valueTlv.contentStart, valueTlv.contentStart + valueTlv.contentLength)).toString("utf8");
-
-        const attr = RDN_ATTR[oidStr];
-        if (attr && value) setRdnValue(result, attr, value);
-      }
-    }
-  } catch { /* ignore malformed input */ }
-  return result;
-}
-
-function setRdnValue(subject: CertificateSubject, attr: string, value: string): void {
-  switch (attr) {
-    case "CN":    subject.commonName = value; break;
-    case "O":     (subject.organization ??= []).push(value); break;
-    case "OU":    (subject.organizationalUnit ??= []).push(value); break;
-    case "C":     (subject.country ??= []).push(value); break;
-    case "ST":    (subject.state ??= []).push(value); break;
-    case "L":     (subject.locality ??= []).push(value); break;
-    case "EMAIL": (subject.emailAddress ??= []).push(value); break;
-  }
-}
-
-// ── DER helpers for csrParser ──────────────────────────────────────────────────
-
-function readCsrTlv(
-  buf: Uint8Array,
-  offset: number
-): { tag: number; contentStart: number; contentLength: number; nextOffset: number } {
-  if (offset >= buf.length) throw new Error(`CSR TLV offset ${offset} out of bounds`);
-  const tag = buf[offset];
-  const first = buf[offset + 1];
-  let headerBytes: number;
-  let length: number;
-  if (first < 0x80) {
-    headerBytes = 2;
-    length = first;
-  } else {
-    const numBytes = first & 0x7f;
-    if (numBytes === 0 || numBytes > 4) throw new Error(`Unsupported DER length at offset ${offset}`);
-    headerBytes = 2 + numBytes;
-    length = 0;
-    for (let i = 0; i < numBytes; i++) {
-      length = (length << 8) | buf[offset + 2 + i];
-    }
-  }
-  const contentStart = offset + headerBytes;
-  return { tag, contentStart, contentLength: length, nextOffset: contentStart + length };
-}
-
-function decodeCsrOid(bytes: Uint8Array): string {
-  if (bytes.length === 0) return "";
-  const parts: number[] = [Math.floor(bytes[0] / 40), bytes[0] % 40];
-  let value = 0;
-  for (let i = 1; i < bytes.length; i++) {
-    value = (value << 7) | (bytes[i] & 0x7f);
-    if ((bytes[i] & 0x80) === 0) {
-      parts.push(value);
-      value = 0;
-    }
-  }
-  return parts.join(".");
-}

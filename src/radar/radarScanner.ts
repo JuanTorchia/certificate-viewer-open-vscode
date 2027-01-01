@@ -1,6 +1,6 @@
 import { ParsedDocument } from "../models/parsedDocument";
 import { CertificateInfo } from "../models/certificate";
-import { isKeystoreFile, isKeystorePasswordError, openKeystore } from "../parsers/keystoreDocument";
+import { isKeystoreContent, isKeystoreFile, isKeystorePasswordError, openKeystore } from "../parsers/keystoreDocument";
 import { MAX_INPUT_BYTES } from "../parsers/limits";
 import { decodePemText, isPemContent } from "../parsers/pemParser";
 import { keystoreVaultKey, PasswordVault, unlockKeystore } from "../utils/keystoreUnlock";
@@ -64,8 +64,8 @@ export async function scanForRadar(files: RadarFile[], deps: RadarScanDependenci
 }
 
 async function scanFile(file: RadarFile, deps: RadarScanDependencies): Promise<RadarFinding[]> {
-  if (isKeystoreFile(file.fsPath)) {
-    const raw = await deps.readFile(file.uri);
+  const raw = isKeystoreFile(file.fsPath) ? await deps.readFile(file.uri) : undefined;
+  if (raw && isKeystoreContent(file.fsPath, raw)) {
     const unlocked = await unlockKeystore({
       open: password => openKeystore(raw, password),
       isPasswordError: isKeystorePasswordError,

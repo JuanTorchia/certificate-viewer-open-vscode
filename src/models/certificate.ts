@@ -9,6 +9,16 @@ export interface CertificateSubject {
   state?: string[];
   locality?: string[];
   emailAddress?: string[];
+  /** Every other attribute, such as serialNumber, DC or UID, in certificate order. */
+  otherAttributes?: NameAttributeValues[];
+}
+
+export interface NameAttributeValues {
+  oid: string;
+  /** Short name for one-line text, such as DC, or the OID when the type is unknown. */
+  keyword: string;
+  label: string;
+  values: string[];
 }
 
 export interface CertificateValidity {
@@ -17,7 +27,7 @@ export interface CertificateValidity {
 }
 
 export interface SubjectAlternativeName {
-  type: "dns" | "ip" | "email" | "uri" | "otherName" | "unknown";
+  type: "dns" | "ip" | "email" | "uri" | "otherName" | "dirName" | "rid" | "unknown";
   value: string;
 }
 

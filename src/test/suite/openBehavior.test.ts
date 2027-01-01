@@ -12,6 +12,7 @@ import * as path from "path";
 import * as vscode from "vscode";
 import { parseCertificateFile } from "../../parsers/certParser";
 import { buildWebviewHtml } from "../../views/certWebview";
+import { SUPPORTED_WORKSPACE_FILE_GLOB } from "../../providers/workspaceScan";
 import { keyFixtures } from "../bundleKeyFixtures";
 import { buildJavaKeystore } from "../javaKeystoreFixtures";
 
@@ -69,6 +70,9 @@ function ensureTempOpenFixtures(): void {
   if (!fs.existsSync(path.join(tempRoot, "truststore.jks"))) {
     fs.writeFileSync(path.join(tempRoot, "truststore.jks"), buildJavaKeystore("JKS", "", [{ kind: "trusted-certificate", alias: "root", cert: keyFixtures().root }]));
   }
+  for (const name of ["cacerts", "client.truststore", ".keystore"]) {
+    fs.copyFileSync(path.resolve(__dirname, "../fixtures/keystores/cacerts"), path.join(tempRoot, name));
+  }
   if (!fs.existsSync(path.join(tempRoot, "certificate.txt"))) {
     fs.writeFileSync(path.join(tempRoot, "certificate.txt"), `Server certificate:\n${fs.readFileSync(path.join(FIXTURES, "self-signed.pem"), "utf8")}`);
   }
@@ -123,6 +127,16 @@ suite("Open behavior — user double-click simulation", () => {
     await openTempAsUser("truststore.jks");
     assert.ok(!isTempOpenAsText("truststore.jks"), ".jks opened in a text editor — check customEditors selector includes jks");
   });
+
+  for (const name of ["cacerts", "client.truststore", ".keystore"]) {
+    test(`${name} opens in the certificate viewer and is found by the workspace scan`, async () => {
+      await openTempAsUser(name);
+      const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input;
+      assert.ok(input instanceof vscode.TabInputCustom && input.viewType === "certview.certEditor", `${name} did not open in CertView`);
+      const found = await vscode.workspace.findFiles(new vscode.RelativePattern(vscode.Uri.file(tempRoot), SUPPORTED_WORKSPACE_FILE_GLOB));
+      assert.ok(found.some(item => path.basename(item.fsPath) === name), `${name} is missing from ${found.map(item => path.basename(item.fsPath)).join(", ")}`);
+    });
+  }
 
   test(".key opens as text by default", async () => {
     await openTempAsUser("private.key");

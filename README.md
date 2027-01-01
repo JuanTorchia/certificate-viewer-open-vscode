@@ -65,7 +65,7 @@ the [current `Unreleased` changes](CHANGELOG.md#unreleased),
 
 Double-click any certificate file and instantly see:
 
-- **Subject & Issuer** — Common Name, Organization, Country, and more
+- **Subject & Issuer** — every attribute of the name: Common Name, Organization and Country, and also Serial Number, Email, Domain Component, User ID, Organization Identifier and others; an attribute type CertView does not know is listed by its OID
 - **Validity period** — clear expiry date, a visual status banner, a renew-before date, and the CA/B Forum SC-081 398/200/100/47-day public TLS schedule
 - **Fingerprints** — certificate SHA-1/SHA-256 and key SPKI SHA-1/SHA-256 with one-click copy
 - **Public key** — algorithm with key size or curve, such as `RSA-4096` or `EC-P-256`
@@ -241,7 +241,7 @@ The **Certificate Radar** view (Explorer sidebar) scans the workspace and lists 
 - PEM chains in the wrong order (warning), the same check as the PEM bundle review
 - password-protected keystores that could not be read (info)
 - probable public TLS certificates over the current SC-081 maximum (error) or needing renewal automation before the next reduction (warning)
-- publicly-trusted chains with an ECDSA P-256 CA certificate, root or intermediate: from 2027-03-15 (Chrome 164) [Chrome rejects them](https://groups.google.com/a/ccadb.org/g/public/c/E4M_IG6VT_o), including certificates already issued (warning before that date, error after it). A leaf's own P-256 key does not count, and private CAs are never reported: the chain must reach one of the public roots bundled with VS Code's Node.js runtime
+- publicly-trusted chains with an ECDSA P-256 CA certificate, root or intermediate: from 2027-03-15 [Chrome 164](https://groups.google.com/a/ccadb.org/g/public/c/E4M_IG6VT_o) and [Microsoft Edge](https://blogs.windows.com/msedgedev/2026/12/04/post-quantum-certificate-changes-coming-to-microsoft-edge/) reject them, including certificates already issued (warning before that date, error after it). When the P-256 CA is the root, the finding adds that [Windows stops trusting it on 2027-02-23](https://github.com/TrustedRootProgram/Program-Requirements/blob/main/Announcements.md), and is an error from that date. A leaf's own P-256 key does not count, and private CAs are never reported: the chain must reach one of the public roots bundled with VS Code's Node.js runtime
 - probable public TLS certificates that assert both serverAuth and clientAuth: [Chrome Root Program Policy 1.8 §1.3.2](https://googlechrome.github.io/chromerootprogram/crp/policy/) requires serverAuth-only certificates issued from 2027-03-15 (info before that date, warning after it; `certview.radar.clientAuthNotice`)
 
 The Radar runs when VS Code starts (`certview.radar.scanOnStartup`) and shows a notification only when something is expired or expiring, with **Show findings**. Click a finding to open the file; use the refresh button to rescan. It honours `certview.workspace.excludeGlobs`, reads at most 2,000 files, and skips files over 5 MB. Keystores are read only when they open without a password or with a password you chose to remember; the Radar never prompts. **Check Workspace Revocation Status** is a separate explicit network action. It prefers authenticated OCSP and verifies the CRL when there is no OCSP URL or the responder fails or times out (the result names the method that answered), uses a seven-second request timeout and a 10 MiB response limit, and caches results briefly. The CRL fallback supports issuers such as Let's Encrypt, whose OCSP service ended in 2025. Short-lived certificates (at most 7 days, 10 before 2026-03-15) without OCSP or CRL are reported as exempt under the CA/B Forum Baseline Requirements instead of a bare unknown.
@@ -270,7 +270,7 @@ CRL files open with issuer and update timestamps — no more decoding DER by han
 
 ## Keystores
 
-PKCS#12 (`.p12`, `.pfx`), JKS and JCEKS keystores (`.jks`, `.jceks`, `.keystore`) open in the viewer with every certificate they hold and a list of their entries by alias. The viewer lists private and secret key entries by alias only and never exposes key bytes. The separately invoked keystore manager can decrypt a private-key entry after its password prompt and export it only after an additional unencrypted-key warning; secret keys are never decrypted or exported. The JKS/JCEKS reader is CertView's own and checks the store's integrity digest with the password; BKS and UBER keystores are not supported.
+PKCS#12 (`.p12`, `.pfx`), JKS and JCEKS keystores (`.jks`, `.jceks`, `.keystore`, `.truststore` and the JDK `cacerts`) open in the viewer with every certificate they hold and a list of their entries by alias. The viewer lists private and secret key entries by alias only and never exposes key bytes. The separately invoked keystore manager can decrypt a private-key entry after its password prompt and export it only after an additional unencrypted-key warning; secret keys are never decrypted or exported. The JKS/JCEKS reader is CertView's own and checks the store's integrity digest with the password; BKS and UBER keystores are not supported.
 
 Stores without a password open directly. Otherwise CertView asks for the password, and after a successful open offers to **remember** it. Remembered passwords are kept only in VS Code's secret storage (the operating system keychain), keyed by file, and only when you choose *Remember*. A remembered password that stops working is forgotten and you are asked again; **Forget saved password** in the viewer removes it.
 
@@ -315,7 +315,7 @@ The tools never overwrite a file: when `name.pem` exists they write `name-2.pem`
 | `.crl` | Certificate Revocation List |
 | `.csr` | Certificate Signing Request (PKCS#10) |
 | `.p12` `.pfx` | PKCS#12 keystore — password prompt if protected |
-| `.jks` `.jceks` `.keystore` | Java keystore (JKS or JCEKS, recognised by content; a `.keystore` that is PKCS#12 also opens) |
+| `.jks` `.jceks` `.keystore` `.truststore` `cacerts` | Java keystore (JKS, JCEKS or PKCS#12, recognised by content). The default password of a JDK `cacerts` is `changeit`; recent JDKs ship it without one |
 | `.key` `.pub` | PEM or DER public keys and unencrypted private keys, plus encrypted private-key detection without decryption prompts; OpenSSH, RFC 4716, minisign, WireGuard and OpenPGP keys are recognised |
 | `.jwk` | JSON Web Key public keys |
 

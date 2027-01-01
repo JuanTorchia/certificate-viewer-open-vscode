@@ -33,12 +33,14 @@ export function formatRelativeExpiry(date: Date, now = Date.now()): string {
  */
 export function subjectToString(subject: CertificateSubject): string {
   const parts: string[] = [];
-  if (subject.commonName) parts.push(`CN=${subject.commonName}`);
+  if (subject.commonName) parts.push(`CN=${(subject.commonNames ?? [subject.commonName]).join(", ")}`);
   if (subject.organization?.length) parts.push(`O=${subject.organization.join(", ")}`);
   if (subject.organizationalUnit?.length) parts.push(`OU=${subject.organizationalUnit.join(", ")}`);
   if (subject.country?.length) parts.push(`C=${subject.country.join(", ")}`);
   if (subject.state?.length) parts.push(`ST=${subject.state.join(", ")}`);
   if (subject.locality?.length) parts.push(`L=${subject.locality.join(", ")}`);
+  if (subject.emailAddress?.length) parts.push(`E=${subject.emailAddress.join(", ")}`);
+  for (const attribute of subject.otherAttributes ?? []) parts.push(`${attribute.keyword}=${attribute.values.join(", ")}`);
   return parts.join(", ");
 }
 

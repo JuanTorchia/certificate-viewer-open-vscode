@@ -5,7 +5,7 @@ import * as path from "path";
 import { CertificateFinding, CertificateInfo } from "../../models/certificate";
 import { parseCertificateFile } from "../../parsers/certParser";
 import { addChainFindings } from "../../parsers/certLinter";
-import { publicP256CaDependencies } from "../../parsers/chromeP256";
+import { p256CaFinding, publicP256CaDependencies } from "../../parsers/chromeP256";
 import { inspectCertificates } from "../../radar/radarRules";
 import { assessRemoteHost } from "../../radar/remoteHosts";
 import { FetchedChain } from "../../tools/hostChain";
@@ -79,6 +79,21 @@ suite("Chrome P-256 CA distrust", () => {
     rsa.forEach(cert => { cert.findings = []; });
     addChainFindings(rsa, { anchors });
     assert.deepStrictEqual(p256Findings(rsa), []);
+  });
+
+  test("a P-256 root adds the Windows date, an intermediate does not", () => {
+    const [leaf, intermediate] = pems(read("p256-intermediate-chain.pem"));
+    const [root] = publicP256CaDependencies([leaf], [intermediate]);
+    const [subordinate] = publicP256CaDependencies([leaf, intermediate], anchors);
+    const at = (dependency: typeof root, date: string): string[] => {
+      const { severity, message, rfc } = p256CaFinding(dependency, Date.parse(date));
+      return [severity, message.slice(message.indexOf("key: ") + 5, message.indexOf(" reject")), String(rfc?.includes("Microsoft Trusted Root Program"))];
+    };
+    assert.deepStrictEqual(at(root, "2027-02-22T23:59:59Z"), ["warning", "Windows stops trusting P-256 roots on 2027-02-23, and from 2027-03-15 Chrome 164 and Microsoft Edge", "true"]);
+    assert.deepStrictEqual(at(root, "2027-02-23T00:00:00Z"), ["error", "Windows stopped trusting P-256 roots on 2027-02-23, and from 2027-03-15 Chrome 164 and Microsoft Edge", "true"]);
+    assert.deepStrictEqual(at(root, "2027-03-15T00:00:00Z"), ["error", "Windows stopped trusting P-256 roots on 2027-02-23, and since 2027-03-15 Chrome 164 and Microsoft Edge", "true"]);
+    assert.deepStrictEqual(at(subordinate, "2027-02-23T00:00:00Z"), ["warning", "from 2027-03-15 Chrome 164 and Microsoft Edge", "false"]);
+    assert.deepStrictEqual(at(subordinate, "2027-03-15T00:00:00Z"), ["error", "since 2027-03-15 Chrome 164 and Microsoft Edge", "false"]);
   });
 
   test("Certificate Radar reports the P-256 CA", () => {

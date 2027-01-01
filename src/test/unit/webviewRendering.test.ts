@@ -46,6 +46,7 @@ suite("webview rendering safety", () => {
         subject: {
           commonName: "<script>alert('subject')</script>",
           org: ["Org </span><img src=x>"],
+          other: [{ oid: "2.5.4.5", keyword: "serialNumber", label: "Serial Number", values: ["CUIT <b>20</b>", "2"] }],
         },
         issuer: {
           commonName: "<svg onload=alert('issuer')>",
@@ -81,6 +82,7 @@ suite("webview rendering safety", () => {
 
     assertNoRawHostileMarkup(html);
     assert.ok(html.includes("&lt;script&gt;alert('subject')&lt;/script&gt;"));
+    assert.ok(html.includes("CUIT &lt;b&gt;20&lt;/b&gt;, 2"));
     assert.ok(html.includes("&lt;svg onload=alert('issuer')&gt;"));
     assert.ok(html.includes("&lt;/span&gt;&lt;script&gt;alert('extension')&lt;/script&gt;"));
   });

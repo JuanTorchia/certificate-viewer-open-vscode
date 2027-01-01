@@ -53,5 +53,6 @@ function principalKey(subject: CertificateSubject): string {
     subject.state ?? [],
     subject.locality ?? [],
     subject.emailAddress ?? [],
+    subject.otherAttributes ?? [],
   ]);
 }
