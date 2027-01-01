@@ -192,6 +192,12 @@
           },
           {
             "filenamePattern": "*.keystore"
+          },
+          {
+            "filenamePattern": "*.truststore"
+          },
+          {
+            "filenamePattern": "cacerts"
           }
         ],
         "priority": "default"
@@ -255,12 +261,12 @@
         },
         {
           "command": "certview.convertToPem",
-          "when": "!explorerResourceIsFolder && resourceExtname =~ /\\.(cer|crt|der|p7b|p7c|p7|p12|pfx|jks|jceks|keystore)$/",
+          "when": "!explorerResourceIsFolder && resourceFilename =~ /(^cacerts|\\.(cer|crt|der|p7b|p7c|p7|p12|pfx|jks|jceks|keystore|truststore))$/",
           "group": "certview@1"
         },
         {
           "command": "certview.compareCertificates",
-          "when": "!explorerResourceIsFolder && resourceExtname =~ /\\.(pem|cer|crt|der|p7b|p7c|p7|p12|pfx|jks|jceks|keystore)$/",
+          "when": "!explorerResourceIsFolder && resourceFilename =~ /(^cacerts|\\.(pem|cer|crt|der|p7b|p7c|p7|p12|pfx|jks|jceks|keystore|truststore))$/",
           "group": "certview@2"
         },
         {
@@ -275,7 +281,7 @@
       "editor/context": [
         {
           "command": "certview.openCertificate",
-          "when": "resourceExtname =~ /\\.(pem|cer|crt|der|crl|p7b|p7c|p7|csr|p12|pfx|jks|jceks|keystore|key|pub|jwk)$/",
+          "when": "resourceFilename =~ /(^cacerts|\\.(pem|cer|crt|der|crl|p7b|p7c|p7|csr|p12|pfx|jks|jceks|keystore|truststore|key|pub|jwk))$/",
           "group": "certview"
         },
         {

@@ -3,6 +3,7 @@ import * as forge from "node-forge";
 import { CertificateSubject } from "../models/certificate";
 import { splitPemBlocks, base64ToDer } from "./pemParser";
 import { signatureAlgorithmName } from "./certParser";
+import { generalNameText, parseGeneralNames } from "./generalNames";
 import { subjectFromAttributes } from "./x509Names";
 
 export interface CsrInfo {
@@ -72,7 +73,7 @@ function parseSingleCsr(pem: string, base64: string): CsrInfo {
   const forgeCsr = tryParseForgeCsr(pem);
   const keyInfo = extractForgePublicKey(forgeCsr) ?? extractCsrPublicKey(der);
   const subject = extractForgeSubject(forgeCsr) ?? extractCsrSubject(der);
-  const requestedExtensions = extractRequestedExtensions(forgeCsr);
+  const requestedExtensions = requestedExtensionsOf(der);
 
   return {
     pem,
@@ -85,8 +86,8 @@ function parseSingleCsr(pem: string, base64: string): CsrInfo {
     publicKeyPem: keyInfo.publicKeyPem,
     spkiFingerprints: keyInfo.spkiFingerprints,
     fingerprints: { sha1: fingerprint(Buffer.from(der), "sha1"), sha256: fingerprint(Buffer.from(der), "sha256") },
-    subjectAltNames: extractCsrSANs(forgeCsr),
-    requestedExtensions,
+    subjectAltNames: requestedExtensions.filter(ext => ext.oid === "2.5.29.17").flatMap(ext => parseGeneralNames(ext.value) ?? []).map(generalNameText),
+    requestedExtensions: requestedExtensions.map(ext => forge.pki.oids[ext.oid] ?? ext.oid),
     signatureAlgorithm: detectCsrSignatureAlgorithm(der),
   };
 }
@@ -179,27 +180,25 @@ function shortCurveName(curve: string): string {
   return match ? match[0] : curve.split("/")[0].trim();
 }
 
-function extractCsrSANs(csr: forge.pki.CertificateSigningRequest | undefined): string[] {
-  return csrExtensions(csr)
-    .filter(ext => ext.name === "subjectAltName" || ext.id === "2.5.29.17")
-    .flatMap(ext => ((ext as Record<string, unknown>).altNames as Array<{ type?: number; value?: unknown; ip?: string }> | undefined) ?? [])
-    .map(name => {
-      if (name.type === 2) return `DNS:${String(name.value ?? "")}`;
-      if (name.type === 1) return `email:${String(name.value ?? "")}`;
-      if (name.type === 6) return `URI:${String(name.value ?? "")}`;
-      if (name.type === 7) return `IP:${name.ip ?? String(name.value ?? "")}`;
-      return `type ${name.type ?? "unknown"}:${String(name.value ?? "")}`;
-    })
-    .filter(value => !value.endsWith(":"));
+/** Extensions requested by the CSR, read from the DER because forge only parses requests with RSA keys. */
+function requestedExtensionsOf(der: Uint8Array): Array<{ oid: string; value: string }> {
+  try {
+    const root = forge.asn1.fromDer(Buffer.from(der).toString("binary"));
+    const attributes = children(children(root)[0]).find(node => node.tagClass === forge.asn1.Class.CONTEXT_SPECIFIC && node.type === 0);
+    return children(attributes)
+      .filter(attribute => forge.asn1.derToOid(children(attribute)[0].value as string) === forge.pki.oids.extensionRequest)
+      .flatMap(attribute => children(children(attribute)[1]).flatMap(children))
+      .map(extension => {
+        const parts = children(extension);
+        return { oid: forge.asn1.derToOid(parts[0].value as string), value: parts[parts.length - 1].value as string };
+      });
+  } catch {
+    return [];
+  }
 }
 
-function extractRequestedExtensions(csr: forge.pki.CertificateSigningRequest | undefined): string[] {
-  return csrExtensions(csr).map(ext => String(ext.name ?? ext.id ?? "unknown"));
-}
-
-function csrExtensions(csr: forge.pki.CertificateSigningRequest | undefined): Array<Record<string, unknown>> {
-  const attr = csr?.getAttribute({ name: "extensionRequest" }) as { extensions?: Array<Record<string, unknown>> } | null;
-  return attr?.extensions ?? [];
+function children(node: forge.asn1.Asn1 | undefined): forge.asn1.Asn1[] {
+  return Array.isArray(node?.value) ? node.value as forge.asn1.Asn1[] : [];
 }
 
 function friendlyCurveName(curve: string): string {

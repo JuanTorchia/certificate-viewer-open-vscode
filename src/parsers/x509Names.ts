@@ -54,7 +54,7 @@ export function formatName(attributes: NameAttribute[]): string {
   return attributes.map(attr => `${attr.shortName ?? attr.name ?? attr.type ?? "OID"}=${attr.value}`).join(", ");
 }
 
-function decodeUtf32be(bytes: Buffer): string {
+export function decodeUtf32be(bytes: Buffer): string {
   let text = "";
   for (let i = 0; i + 4 <= bytes.length; i += 4) text += String.fromCodePoint(bytes.readUInt32BE(i));
   return text;

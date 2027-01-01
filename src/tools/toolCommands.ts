@@ -3,7 +3,7 @@ import * as path from "path";
 import * as vscode from "vscode";
 import { CertificateInfo } from "../models/certificate";
 import { ParsedDocument } from "../models/parsedDocument";
-import { isKeystoreFile } from "../parsers/keystoreDocument";
+import { isKeystoreContent, isKeystoreFile } from "../parsers/keystoreDocument";
 import { MAX_INPUT_BYTES } from "../parsers/limits";
 import { LintWorkerClient } from "../parsers/lintWorkerClient";
 import { ParsedDocumentCache } from "../parsers/parsedDocumentCache";
@@ -34,7 +34,7 @@ async function convertToPem(context: vscode.ExtensionContext, cache: ParsedDocum
   if (!source) return undefined;
   const raw = await vscode.workspace.fs.readFile(source);
   const text = Buffer.from(raw).toString("utf8");
-  if (!isKeystoreFile(source.fsPath) && isPemContent(text) && !hasPkcs7PemHeader(text)) {
+  if (isPemContent(text) && !hasPkcs7PemHeader(text)) {
     vscode.window.showInformationMessage(`CertView: ${path.basename(source.fsPath)} is already PEM text.`);
     return undefined;
   }
@@ -196,8 +196,9 @@ async function loadCertificates(context: vscode.ExtensionContext, cache: ParsedD
     vscode.window.showErrorMessage(`CertView: ${name} is larger than ${MAX_INPUT_BYTES} bytes.`);
     return undefined;
   }
-  const parsed: ParsedDocument = isKeystoreFile(uri.fsPath)
-    ? await openKeystoreFile(context, lintWorker, uri, await vscode.workspace.fs.readFile(uri))
+  const keystore = isKeystoreFile(uri.fsPath) ? await vscode.workspace.fs.readFile(uri) : undefined;
+  const parsed: ParsedDocument = keystore && isKeystoreContent(uri.fsPath, keystore)
+    ? await openKeystoreFile(context, lintWorker, uri, keystore)
     : await cache.get(uri.toString(), uri.fsPath);
   if (parsed.type === "error") {
     vscode.window.showErrorMessage(`CertView: ${parsed.message}${parsed.detail ? ` (${parsed.detail})` : ""}`);
