@@ -6,9 +6,13 @@ import { CertificateFinding } from "../models/certificate";
  * Chrome Root Program, CCADB public list, 2026-12-04: from 2027-03-15 (Chrome 164) Chrome rejects TLS
  * certificates chaining to a Chrome Root Store root if any CA certificate in the chain, root or subordinate,
  * has an ECDSA P-256 key, whenever the certificate was issued. Subscriber (leaf) keys are not affected.
+ * Microsoft Edge applies the same rule from the same date (Microsoft Edge blog, 2026-12-04).
  */
 export const CHROME_P256_CA_ENFORCEMENT = Date.parse("2027-03-15T00:00:00Z");
-const ANNOUNCEMENT = "Chrome Root Program, CCADB 2026-12-04";
+/** Microsoft Trusted Root Program, 2026-12-04: Windows removes trust in ECDSA P-256 roots. Intermediates are not affected. */
+export const WINDOWS_P256_ROOT_REMOVAL = Date.parse("2027-02-23T00:00:00Z");
+const CA_SOURCE = "Chrome Root Program, CCADB 2026-12-04; Microsoft Edge 2026-12-04";
+const ROOT_SOURCE = `${CA_SOURCE}; Microsoft Trusted Root Program 2026-12-04`;
 
 export interface P256CaDependency {
   /** Certificate of the input the finding belongs to: the P-256 CA itself, or the one it issued when the CA is a root outside the input. */
@@ -17,6 +21,8 @@ export interface P256CaDependency {
   caName: string;
   /** The P-256 CA certificate is part of the input. */
   inChain: boolean;
+  /** The P-256 CA is the public root the chain ends at. */
+  isRoot: boolean;
 }
 
 let bundledRoots: crypto.X509Certificate[] | undefined;
@@ -57,19 +63,20 @@ export function publicP256CaDependencies(chain: ReadonlyArray<string | Uint8Arra
       if ((position === 0 && !isCa(step.cert)) || !isP256(step.cert)) return;
       const index = step.index ?? path[position - 1].index!;
       const key = `${index}:${step.cert.fingerprint256}`;
-      if (!found.has(key)) found.set(key, { index, caName: commonName(step.cert), inChain: step.index !== undefined });
+      if (!found.has(key)) found.set(key, { index, caName: commonName(step.cert), inChain: step.index !== undefined, isRoot: rootFingerprints.has(step.cert.fingerprint256) });
     });
   });
   return Array.from(found.values()).sort((a, b) => a.index - b.index);
 }
 
 export function p256CaFinding(dependency: P256CaDependency, now = Date.now()): CertificateFinding {
-  const enforced = now >= CHROME_P256_CA_ENFORCEMENT;
+  const { isRoot } = dependency;
   const subject = dependency.inChain ? "This CA certificate has" : `Issuing root "${dependency.caName}" has`;
+  const windows = isRoot ? `Windows ${now >= WINDOWS_P256_ROOT_REMOVAL ? "stopped" : "stops"} trusting P-256 roots on 2027-02-23, and ` : "";
   return {
-    severity: enforced ? "error" : "warning",
-    message: `${subject} an ECDSA P-256 key: ${enforced ? "since" : "from"} 2027-03-15 (Chrome 164) Chrome rejects publicly-trusted chains that include a P-256 CA, including certificates already issued. Reissue from a CA chain without P-256 keys (P-384 or RSA 3072+).`,
-    rfc: ANNOUNCEMENT,
+    severity: now >= (isRoot ? WINDOWS_P256_ROOT_REMOVAL : CHROME_P256_CA_ENFORCEMENT) ? "error" : "warning",
+    message: `${subject} an ECDSA P-256 key: ${windows}${now >= CHROME_P256_CA_ENFORCEMENT ? "since" : "from"} 2027-03-15 Chrome 164 and Microsoft Edge reject publicly-trusted chains that include a P-256 CA, including certificates already issued. Reissue from a CA chain without P-256 keys (P-384 or RSA 3072+).`,
+    rfc: isRoot ? ROOT_SOURCE : CA_SOURCE,
   };
 }
 

@@ -1,7 +1,7 @@
 import * as vscode from "vscode";
 import * as crypto from "crypto";
 import { ParsedDocument } from "../models/parsedDocument";
-import { CertificateInfo, getCertificateStatus, summarizeValidity } from "../models/certificate";
+import { CertificateInfo, CertificateSubject, getCertificateStatus, summarizeValidity } from "../models/certificate";
 import { CsrInfo } from "../parsers/csrParser";
 import { describeValidity, formatDate, formatRelativeExpiry, getCertDisplayName } from "../utils/formatters";
 import { issuerIndexes } from "../parsers/certificateRelations";
@@ -169,18 +169,23 @@ function buildPayload(doc: ParsedDocument, warningDays: number, revocation?: Rev
   }
 }
 
+function serializeName(name: CertificateSubject): Record<string, unknown> {
+  return {
+    commonName: name.commonNames?.join(", ") ?? name.commonName,
+    org: name.organization,
+    ou: name.organizationalUnit,
+    country: name.country,
+    state: name.state,
+    locality: name.locality,
+    email: name.emailAddress,
+    other: name.otherAttributes,
+  };
+}
+
 function serializeCsr(csr: CsrInfo): Record<string, unknown> {
   return {
     displayName: csr.subject.commonName ?? "Certificate Request",
-    subject: {
-      commonName: csr.subject.commonName,
-      org: csr.subject.organization,
-      ou: csr.subject.organizationalUnit,
-      country: csr.subject.country,
-      state: csr.subject.state,
-      locality: csr.subject.locality,
-      email: csr.subject.emailAddress,
-    },
+    subject: serializeName(csr.subject),
     pubKey: csr.publicKeyAlgorithm,
     pubKeyDisplay: csr.publicKeyDisplay,
     keySize: csr.publicKeySize,
@@ -207,24 +212,8 @@ function serializeCert(cert: CertificateInfo, warningDays: number, revocation?: 
     displayName: getCertDisplayName(cert.subject, cert.serialNumber),
     version: cert.version,
     serial: cert.serialNumber,
-    subject: {
-      commonName: cert.subject.commonNames?.join(", ") ?? cert.subject.commonName,
-      org: cert.subject.organization,
-      ou: cert.subject.organizationalUnit,
-      country: cert.subject.country,
-      state: cert.subject.state,
-      locality: cert.subject.locality,
-      email: cert.subject.emailAddress,
-    },
-    issuer: {
-      commonName: cert.issuer.commonNames?.join(", ") ?? cert.issuer.commonName,
-      org: cert.issuer.organization,
-      ou: cert.issuer.organizationalUnit,
-      country: cert.issuer.country,
-      state: cert.issuer.state,
-      locality: cert.issuer.locality,
-      email: cert.issuer.emailAddress,
-    },
+    subject: serializeName(cert.subject),
+    issuer: serializeName(cert.issuer),
     notBefore: formatDate(cert.validity.notBefore),
     notAfter: formatDate(cert.validity.notAfter),
     relExpiry: formatRelativeExpiry(cert.validity.notAfter),

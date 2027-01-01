@@ -72,6 +72,7 @@
     'cert.name.state': 'RFC 5280 §4.1.2.4/§4.1.2.6: stateOrProvinceName attribute in a distinguished name.',
     'cert.name.locality': 'RFC 5280 §4.1.2.4/§4.1.2.6: localityName attribute in a distinguished name.',
     'cert.name.email': 'RFC 5280 §4.1.2.6 and §4.2.1.6: email identities should be represented as subjectAltName rfc822Name.',
+    'cert.name.other': 'RFC 5280 §4.1.2.4 and RFC 4519: additional attribute in a distinguished name.',
     'cert.validity.notBefore': 'RFC 5280 §4.1.2.5: start of the certificate validity interval.',
     'cert.validity.notAfter': 'RFC 5280 §4.1.2.5: end of the certificate validity interval.',
     'cert.validity.status': 'Advisory local time check against RFC 5280 §4.1.2.5 validity interval.',
@@ -229,13 +230,15 @@
       ['cert.name.state', 'State', s.state ? s.state.join(', ') : null],
       ['cert.name.locality', 'Locality', s.locality ? s.locality.join(', ') : null],
       ['cert.name.email', 'Email', s.email ? s.email.join(', ') : null],
-    ].filter(function (pair) { return pair[2]; })
+    ].concat((s.other || []).map(function (attribute) {
+      return ['cert.name.other', attribute.label, attribute.values.join(', ')];
+    })).filter(function (pair) { return pair[2]; })
       .map(function (pair) { return row(pair[0], pair[1], pair[2]); });
   }
 
   function principalLabel(name) {
     if (!name) return '(empty)';
-    return name.commonName || (name.org && name.org.length ? name.org.join(', ') : '') || (name.ou && name.ou.length ? name.ou.join(', ') : '') || '(unnamed)';
+    return name.commonName || (name.org && name.org.length ? name.org.join(', ') : '') || (name.ou && name.ou.length ? name.ou.join(', ') : '') || (name.other && name.other.length ? name.other[0].values.join(', ') : '') || '(unnamed)';
   }
 
   // issuerIndex is the certificate of this file that signed this one, checked by the extension host.

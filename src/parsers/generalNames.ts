@@ -1,8 +1,8 @@
 import * as forge from "node-forge";
 import { SubjectAlternativeName } from "../models/certificate";
-import { decodeUtf32be, formatName, nameAttributes } from "./x509Names";
+import { derHex, formatName, nameAttributes, stringValue } from "./x509Names";
 
-const { Class, Type } = forge.asn1;
+const { Class } = forge.asn1;
 
 const OTHER_NAMES: Record<string, string> = {
   "1.3.6.1.4.1.311.20.2.3": "UPN",
@@ -14,11 +14,6 @@ const OTHER_NAMES: Record<string, string> = {
 const LABELS: Record<SubjectAlternativeName["type"], string> = {
   dns: "DNS", ip: "IP", email: "email", uri: "URI", otherName: "otherName", dirName: "DirName", rid: "RID", unknown: "unknown",
 };
-
-const NUMERIC_STRING = 18;
-const VISIBLE_STRING = 26;
-const GENERAL_STRING = 27;
-const UNIVERSAL_STRING = 28;
 
 /** Reads the DER GeneralNames of a subject or issuer alternative name extension; undefined when it is malformed. */
 export function parseGeneralNames(der: string): SubjectAlternativeName[] | undefined {
@@ -71,22 +66,7 @@ function otherName(node: forge.asn1.Asn1): string {
   return `${OTHER_NAMES[oid] ? `${OTHER_NAMES[oid]} (${oid})` : oid}: ${stringValue(inner) ?? derHex(inner)}`;
 }
 
-function stringValue(node: forge.asn1.Asn1): string | undefined {
-  if (node.tagClass !== Class.UNIVERSAL || typeof node.value !== "string") return undefined;
-  switch (node.type as number) {
-    case Type.UTF8: return Buffer.from(node.value, "binary").toString("utf8");
-    case UNIVERSAL_STRING: return decodeUtf32be(Buffer.from(node.value, "binary"));
-    // forge has already decoded BMPString to text.
-    case Type.BMPSTRING: case Type.PRINTABLESTRING: case Type.IA5STRING: case NUMERIC_STRING: case VISIBLE_STRING: case GENERAL_STRING: return node.value;
-    default: return undefined;
-  }
-}
-
 function primitive(node: forge.asn1.Asn1): string {
   if (typeof node.value !== "string") throw new Error("Expected a primitive ASN.1 value.");
   return node.value;
-}
-
-function derHex(node: forge.asn1.Asn1): string {
-  return `DER:${Buffer.from(forge.asn1.toDer(node).getBytes(), "binary").toString("hex").toUpperCase()}`;
 }
