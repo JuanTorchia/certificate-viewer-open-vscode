@@ -9,6 +9,7 @@ import { BundleReview } from "../parsers/bundleReview";
 import { ChainConnection } from "../tools/hostChain";
 import { publicTlsLifetime } from "../models/publicTlsLifetime";
 import { RevocationResult } from "../revocation/revocationChecker";
+import { REPOSITORY_URL } from "../utils/ratingPrompt";
 
 export function buildWebviewHtml(
   webview: vscode.Webview,
@@ -105,6 +106,10 @@ export function buildWebviewHtml(
     .help:hover::after,.help:focus::after{content:attr(data-help);position:absolute;z-index:10;left:18px;top:-4px;width:320px;
           padding:8px;border:1px solid var(--vscode-panel-border,#3c3c3c);border-radius:6px;background:var(--vscode-editorHoverWidget-background,#252526);
           color:var(--vscode-editorHoverWidget-foreground,#d4d4d4);box-shadow:0 2px 8px rgba(0,0,0,.35);font-size:12px;font-weight:400;line-height:1.35;text-transform:none;letter-spacing:normal}
+    .project-links{margin-top:16px;color:var(--vscode-descriptionForeground,#9d9d9d);font-size:.85em}
+    .project-links a{color:var(--vscode-textLink-foreground,#3794ff);text-decoration:none}
+    .project-links a:hover,.project-links a:focus-visible{text-decoration:underline}
+    .project-links a:focus-visible{outline:1px solid var(--vscode-focusBorder,#007fd4);outline-offset:2px}
   </style>
 </head>
 <body>
@@ -115,6 +120,7 @@ export function buildWebviewHtml(
   <div id="unreadable"></div>
   <div id="keystore"></div>
   <div id="app"></div>
+  <footer class="project-links"><a href="${REPOSITORY_URL}/issues/new/choose">Report a problem</a> <span aria-hidden="true">·</span> <a href="${REPOSITORY_URL}">Star on GitHub</a></footer>
   <script nonce="${nonce}" src="${scriptUri}"></script>
 </body>
 </html>`;

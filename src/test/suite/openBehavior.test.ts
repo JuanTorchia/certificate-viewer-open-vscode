@@ -320,4 +320,40 @@ suite("Open behavior — webview HTML payload content", () => {
     assert.strictEqual(payload.type, "error");
     assert.ok(payload.message.length > 0);
   });
+
+  test("footer links to the issue chooser and the repository as plain anchors", () => {
+    const { repository } = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../../package.json"), "utf-8")) as { repository: { url: string } };
+    const repositoryUrl = repository.url.replace(/\.git$/, "");
+    const documents = [
+      { type: "certificates" as const, items: parseCertificateFile(fs.readFileSync(path.join(fixturesDir, "self-signed.pem"), "utf-8")) },
+      { type: "error" as const, message: "Failed to parse", detail: "bad bytes" },
+    ];
+
+    for (const doc of documents) {
+      const html = buildWebviewHtml(fakeWebview(), vscode.Uri.file("/"), doc, 30);
+      const footer = /<div id="app"><\/div>\s*<footer class="project-links">(.*?)<\/footer>/s.exec(html)?.[1];
+      assert.ok(footer, "the footer follows the certificate details");
+      const links = [...footer.matchAll(/<a ([^>]*)>([^<]*)<\/a>/g)].map(([, attributes, label]) => ({ attributes, label }));
+      assert.deepStrictEqual(links, [
+        { attributes: `href="${repositoryUrl}/issues/new/choose"`, label: "Report a problem" },
+        { attributes: `href="${repositoryUrl}"`, label: "Star on GitHub" },
+      ]);
+    }
+  });
+
+  test("footer keeps the CSP closed to remote resources and inline handlers", () => {
+    const html = buildWebviewHtml(fakeWebview(), vscode.Uri.file("/"), { type: "error", message: "Failed to parse" }, 30);
+    const nonce = /script-src 'nonce-([^']+)'/.exec(html)?.[1];
+
+    assert.ok(html.includes(`content="default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}';"`));
+    assert.doesNotMatch(html, /<(?:img|iframe|link|object|embed)\b|src="https?:|url\(|@import/i);
+    assert.doesNotMatch(html, /<footer[^>]*>.*?(?:style=|\son\w+=|<script).*?<\/footer>/is);
+  });
+
+  test("footer uses theme colors and a visible keyboard focus", () => {
+    const html = buildWebviewHtml(fakeWebview(), vscode.Uri.file("/"), { type: "error", message: "Failed to parse" }, 30);
+
+    assert.match(html, /\.project-links a\{color:var\(--vscode-textLink-foreground/);
+    assert.match(html, /\.project-links a:focus-visible\{outline:1px solid var\(--vscode-focusBorder/);
+  });
 });
